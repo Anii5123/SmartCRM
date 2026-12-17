@@ -18,11 +18,22 @@ export default async function DashboardPage() {
   const auth = await requireOrgContext();
   const supabase = await createClient();
 
-  const { count: memberCount } = await supabase
-    .from("memberships")
-    .select("id", { count: "exact", head: true })
-    .eq("organization_id", auth.organization.id)
-    .eq("status", "active");
+  const [{ count: memberCount }, { count: leadCount }, { count: contactCount }] =
+    await Promise.all([
+      supabase
+        .from("memberships")
+        .select("id", { count: "exact", head: true })
+        .eq("organization_id", auth.organization.id)
+        .eq("status", "active"),
+      supabase
+        .from("leads")
+        .select("id", { count: "exact", head: true })
+        .eq("organization_id", auth.organization.id),
+      supabase
+        .from("contacts")
+        .select("id", { count: "exact", head: true })
+        .eq("organization_id", auth.organization.id),
+    ]);
 
   return (
     <AppShell auth={auth}>
@@ -30,7 +41,7 @@ export default async function DashboardPage() {
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-primary-soft px-2.5 py-0.5 text-xs font-semibold text-primary">
-              Phase 1 · Multi-Tenant Workspace Active
+              Phase 2 · Leads &amp; 360° Customers Active
             </span>
             <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2.5 py-0.5 text-xs font-semibold text-foreground">
               Role: {formatRoleLabel(auth.membership.role)}
@@ -51,30 +62,30 @@ export default async function DashboardPage() {
         </div>
       </div>
 
-      {/* KPI Summary (Phase 1 Live Team + Phase 2-6 Placeholders) */}
+      {/* KPI Summary */}
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
-          title="Active Team Members"
-          value={String(memberCount ?? 1)}
-          subtitle="Verified in this organization"
-          icon={<Building2 className="h-4 w-4 text-primary" />}
-        />
-        <KpiCard
           title="Total Leads"
-          value="0"
-          subtitle="Lead Management starts Phase 2"
+          value={String(leadCount ?? 0)}
+          subtitle="Captured enquiries in this workspace"
           icon={<Users className="h-4 w-4 text-primary" />}
         />
         <KpiCard
-          title="Expected Pipeline"
-          value={formatINR(0)}
-          subtitle="Kanban Deals start Phase 3"
+          title="360° Customers"
+          value={String(contactCount ?? 0)}
+          subtitle="Converted customer profiles"
+          icon={<Building2 className="h-4 w-4 text-primary" />}
+        />
+        <KpiCard
+          title="Active Team Members"
+          value={String(memberCount ?? 1)}
+          subtitle="Verified members in organization"
           icon={<TrendingUp className="h-4 w-4 text-warning" />}
         />
         <KpiCard
           title="Realized Revenue"
           value={formatINR(0)}
-          subtitle="Closed Won deals only"
+          subtitle="Kanban Deals launch in Phase 3"
           icon={<IndianRupee className="h-4 w-4 text-success" />}
         />
       </div>
@@ -110,12 +121,34 @@ export default async function DashboardPage() {
           </dl>
         </section>
 
-        {/* Quick Phase 1 Actions */}
+        {/* Quick Workspace Actions */}
         <section className="rounded-card border border-border bg-card p-5 shadow-sm">
           <h2 className="mb-3 text-base font-bold text-foreground">
-            Phase 1 Workspace Actions
+            Quick Workspace Actions
           </h2>
           <div className="space-y-2.5 text-xs">
+            <Link
+              href="/leads"
+              className="flex items-center justify-between rounded-lg border border-border bg-background px-4 py-3 font-semibold text-foreground transition hover:border-primary/40 hover:bg-primary-soft/40"
+            >
+              <span>Lead Pipeline, CSV Import &amp; Assignment</span>
+              <span className="text-primary">Open Leads →</span>
+            </Link>
+            <Link
+              href="/contacts"
+              className="flex items-center justify-between rounded-lg border border-border bg-background px-4 py-3 font-semibold text-foreground transition hover:border-primary/40 hover:bg-primary-soft/40"
+            >
+              <span>360° Customer Profiles &amp; Documents</span>
+              <span className="text-primary">Open Contacts →</span>
+            </Link>
+            <Link
+              href={`/enquiry/${auth.organization.slug}`}
+              target="_blank"
+              className="flex items-center justify-between rounded-lg border border-border bg-background px-4 py-3 font-semibold text-foreground transition hover:border-primary/40 hover:bg-primary-soft/40"
+            >
+              <span>Public Website Enquiry Form (DPDP Consent)</span>
+              <span className="text-primary">Open Form ↗</span>
+            </Link>
             <Link
               href="/team"
               className="flex items-center justify-between rounded-lg border border-border bg-background px-4 py-3 font-semibold text-foreground transition hover:border-primary/40 hover:bg-primary-soft/40"
@@ -123,26 +156,12 @@ export default async function DashboardPage() {
               <span>Manage Team Members &amp; Invitations</span>
               <span className="text-primary">Open Team →</span>
             </Link>
-            <Link
-              href="/settings"
-              className="flex items-center justify-between rounded-lg border border-border bg-background px-4 py-3 font-semibold text-foreground transition hover:border-primary/40 hover:bg-primary-soft/40"
-            >
-              <span>Organization Settings &amp; Audit Logs</span>
-              <span className="text-primary">Open Settings →</span>
-            </Link>
-            <Link
-              href="/onboarding"
-              className="flex items-center justify-between rounded-lg border border-border bg-background px-4 py-3 font-semibold text-foreground transition hover:border-primary/40 hover:bg-primary-soft/40"
-            >
-              <span>Create Another Organization (Multi-Tenant Test)</span>
-              <span className="text-primary">New Workspace →</span>
-            </Link>
           </div>
           <div className="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
             <CheckCircle2 className="h-4 w-4 text-success" />
             <span>
-              Next up: <strong>Phase 2</strong> (Leads, CSV Import &amp; 360°
-              Customer Profiles).
+              Next up: <strong>Phase 3</strong> (Sales Pipeline Kanban, Deals
+              &amp; Real Estate Catalog).
             </span>
           </div>
         </section>

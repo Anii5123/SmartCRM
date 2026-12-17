@@ -2,7 +2,14 @@ import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { getPublicEnv } from "@/lib/env";
 
-const PROTECTED_PREFIXES = ["/dashboard", "/onboarding", "/team", "/settings"];
+const PROTECTED_PREFIXES = [
+  "/dashboard",
+  "/leads",
+  "/contacts",
+  "/onboarding",
+  "/team",
+  "/settings",
+];
 const AUTH_PAGES = ["/login", "/signup"];
 
 export async function updateSession(request: NextRequest) {

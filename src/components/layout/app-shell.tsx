@@ -32,8 +32,8 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
-  { label: "Leads", href: "#leads", icon: Users, badge: "Phase 2" },
-  { label: "Contacts", href: "#contacts", icon: UserCheck, badge: "Phase 2" },
+  { label: "Leads", href: "/leads", icon: Users },
+  { label: "Contacts", href: "/contacts", icon: UserCheck },
   { label: "Deals", href: "#deals", icon: Kanban, badge: "Phase 3" },
   { label: "Tasks", href: "#tasks", icon: CheckSquare, badge: "Phase 4" },
   { label: "Reports", href: "#reports", icon: BarChart3, badge: "Phase 6" },
@@ -43,8 +43,8 @@ const NAV_ITEMS: NavItem[] = [
 
 const MOBILE_NAV = [
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
-  { label: "Leads", href: "#leads", icon: Users },
-  { label: "Deals", href: "#deals", icon: Kanban },
+  { label: "Leads", href: "/leads", icon: Users },
+  { label: "Contacts", href: "/contacts", icon: UserCheck },
   { label: "Team", href: "/team", icon: Building2 },
   { label: "Settings", href: "/settings", icon: Settings },
 ];
@@ -185,14 +185,13 @@ export function AppShell({
             </div>
 
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                title="Lead creation unlocks in Phase 2"
+              <Link
+                href="/leads?new=1"
                 className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-primary-hover"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Lead
-              </button>
+              </Link>
               <button
                 type="button"
                 title="Task creation unlocks in Phase 4"
