@@ -11,6 +11,7 @@ import {
 import { AppShell } from "@/components/layout/app-shell";
 import { formatRoleLabel } from "@/lib/auth/rbac";
 import { requireOrgContext } from "@/lib/auth/session";
+import { computePipelineSummary, type StageInfo } from "@/lib/deals/metrics";
 import { formatINR, formatIST } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 
@@ -18,22 +19,57 @@ export default async function DashboardPage() {
   const auth = await requireOrgContext();
   const supabase = await createClient();
 
-  const [{ count: memberCount }, { count: leadCount }, { count: contactCount }] =
-    await Promise.all([
-      supabase
-        .from("memberships")
-        .select("id", { count: "exact", head: true })
-        .eq("organization_id", auth.organization.id)
-        .eq("status", "active"),
-      supabase
-        .from("leads")
-        .select("id", { count: "exact", head: true })
-        .eq("organization_id", auth.organization.id),
-      supabase
-        .from("contacts")
-        .select("id", { count: "exact", head: true })
-        .eq("organization_id", auth.organization.id),
-    ]);
+  const [
+    { count: memberCount },
+    { count: leadCount },
+    { count: contactCount },
+    { data: rawDeals },
+    { data: rawStages },
+  ] = await Promise.all([
+    supabase
+      .from("memberships")
+      .select("id", { count: "exact", head: true })
+      .eq("organization_id", auth.organization.id)
+      .eq("status", "active"),
+    supabase
+      .from("leads")
+      .select("id", { count: "exact", head: true })
+      .eq("organization_id", auth.organization.id),
+    supabase
+      .from("contacts")
+      .select("id", { count: "exact", head: true })
+      .eq("organization_id", auth.organization.id),
+    supabase
+      .from("deals")
+      .select("stage_id, expected_value_inr, realized_value_inr, probability")
+      .eq("organization_id", auth.organization.id),
+    supabase
+      .from("pipeline_stages")
+      .select(
+        "id, name, slug, sort_order, default_probability, is_won, is_lost"
+      )
+      .eq("organization_id", auth.organization.id),
+  ]);
+
+  const stages: StageInfo[] = (rawStages ?? []).map((s) => ({
+    id: s.id as string,
+    name: s.name as string,
+    slug: s.slug as string,
+    sortOrder: Number(s.sort_order),
+    defaultProbability: Number(s.default_probability),
+    isWon: Boolean(s.is_won),
+    isLost: Boolean(s.is_lost),
+  }));
+
+  const pipelineSummary = computePipelineSummary(
+    (rawDeals ?? []).map((d) => ({
+      stageId: d.stage_id as string,
+      expectedValueInr: Number(d.expected_value_inr ?? 0),
+      realizedValueInr: Number(d.realized_value_inr ?? 0),
+      probability: Number(d.probability ?? 0),
+    })),
+    stages
+  );
 
   return (
     <AppShell auth={auth}>
@@ -41,7 +77,7 @@ export default async function DashboardPage() {
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-primary-soft px-2.5 py-0.5 text-xs font-semibold text-primary">
-              Phase 2 · Leads &amp; 360° Customers Active
+              Phase 3 · Kanban Pipeline &amp; Deals Active
             </span>
             <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2.5 py-0.5 text-xs font-semibold text-foreground">
               Role: {formatRoleLabel(auth.membership.role)}
@@ -52,7 +88,8 @@ export default async function DashboardPage() {
           </h1>
           <p className="mt-1 text-xs text-muted-foreground">
             Workspace: <strong>{auth.organization.name}</strong> ·{" "}
-            {formatIST(new Date(), { includeTime: true })} IST
+            {formatIST(new Date(), { includeTime: true })} IST ·{" "}
+            {memberCount ?? 1} active team member(s)
           </p>
         </div>
 
@@ -67,7 +104,7 @@ export default async function DashboardPage() {
         <KpiCard
           title="Total Leads"
           value={String(leadCount ?? 0)}
-          subtitle="Captured enquiries in this workspace"
+          subtitle="Captured enquiries in workspace"
           icon={<Users className="h-4 w-4 text-primary" />}
         />
         <KpiCard
@@ -77,15 +114,15 @@ export default async function DashboardPage() {
           icon={<Building2 className="h-4 w-4 text-primary" />}
         />
         <KpiCard
-          title="Active Team Members"
-          value={String(memberCount ?? 1)}
-          subtitle="Verified members in organization"
+          title="Expected Pipeline"
+          value={formatINR(pipelineSummary.expectedPipelineInr)}
+          subtitle={`${pipelineSummary.openDealsCount} open deal(s)`}
           icon={<TrendingUp className="h-4 w-4 text-warning" />}
         />
         <KpiCard
           title="Realized Revenue"
-          value={formatINR(0)}
-          subtitle="Kanban Deals launch in Phase 3"
+          value={formatINR(pipelineSummary.realizedRevenueInr)}
+          subtitle={`${pipelineSummary.wonDealsCount} closed Won deal(s)`}
           icon={<IndianRupee className="h-4 w-4 text-success" />}
         />
       </div>
@@ -142,6 +179,13 @@ export default async function DashboardPage() {
               <span className="text-primary">Open Contacts →</span>
             </Link>
             <Link
+              href="/deals"
+              className="flex items-center justify-between rounded-lg border border-border bg-background px-4 py-3 font-semibold text-foreground transition hover:border-primary/40 hover:bg-primary-soft/40"
+            >
+              <span>Sales Pipeline Kanban &amp; Property Catalog</span>
+              <span className="text-primary">Open Deals →</span>
+            </Link>
+            <Link
               href={`/enquiry/${auth.organization.slug}`}
               target="_blank"
               className="flex items-center justify-between rounded-lg border border-border bg-background px-4 py-3 font-semibold text-foreground transition hover:border-primary/40 hover:bg-primary-soft/40"
@@ -149,19 +193,12 @@ export default async function DashboardPage() {
               <span>Public Website Enquiry Form (DPDP Consent)</span>
               <span className="text-primary">Open Form ↗</span>
             </Link>
-            <Link
-              href="/team"
-              className="flex items-center justify-between rounded-lg border border-border bg-background px-4 py-3 font-semibold text-foreground transition hover:border-primary/40 hover:bg-primary-soft/40"
-            >
-              <span>Manage Team Members &amp; Invitations</span>
-              <span className="text-primary">Open Team →</span>
-            </Link>
           </div>
           <div className="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
             <CheckCircle2 className="h-4 w-4 text-success" />
             <span>
-              Next up: <strong>Phase 3</strong> (Sales Pipeline Kanban, Deals
-              &amp; Real Estate Catalog).
+              Next up: <strong>Phase 4</strong> (Tasks, Follow-ups, Calendar
+              &amp; Cron Rules).
             </span>
           </div>
         </section>

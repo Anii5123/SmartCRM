@@ -11,7 +11,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:rls": "node --env-file=.env.local scripts/test-rls-isolation.mjs",
-    "test:phase2": "node --env-file=.env.local scripts/test-phase2-flows.mjs"
+    "test:phase2": "node --env-file=.env.local scripts/test-phase2-flows.mjs",
+    "test:phase3": "node --env-file=.env.local scripts/test-phase3-flows.mjs"
   },
   "dependencies": {
     "@google/genai": "^1.0.0",

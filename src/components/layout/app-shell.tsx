@@ -34,7 +34,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { label: "Leads", href: "/leads", icon: Users },
   { label: "Contacts", href: "/contacts", icon: UserCheck },
-  { label: "Deals", href: "#deals", icon: Kanban, badge: "Phase 3" },
+  { label: "Deals", href: "/deals", icon: Kanban },
   { label: "Tasks", href: "#tasks", icon: CheckSquare, badge: "Phase 4" },
   { label: "Reports", href: "#reports", icon: BarChart3, badge: "Phase 6" },
   { label: "Team", href: "/team", icon: Building2 },
@@ -44,9 +44,9 @@ const NAV_ITEMS: NavItem[] = [
 const MOBILE_NAV = [
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { label: "Leads", href: "/leads", icon: Users },
+  { label: "Deals", href: "/deals", icon: Kanban },
   { label: "Contacts", href: "/contacts", icon: UserCheck },
   { label: "Team", href: "/team", icon: Building2 },
-  { label: "Settings", href: "/settings", icon: Settings },
 ];
 
 export function AppShell({
