@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { getPublicEnv } from "@/lib/env";
 import { formatINR, formatIST, normalizeIndianPhone } from "@/lib/format";
 import { calculateLeadScore } from "@/lib/scoring";
 import { ROLE_PERMISSION_MATRIX } from "@/types/crm";
@@ -55,5 +56,28 @@ describe("Phase 0 Foundation Utilities", () => {
     expect(ROLE_PERMISSION_MATRIX.support.customerHistory).toBe(
       "all_without_revenue"
     );
+  });
+
+  it("supports both NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY and ANON_KEY", () => {
+    const prevUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const prevPub = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+    const prevAnon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+    try {
+      process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.supabase.co";
+      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_123456";
+      delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+      expect(getPublicEnv().supabasePublishableKey).toBe(
+        "sb_publishable_123456"
+      );
+
+      delete process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "eyJ_anon_123456";
+      expect(getPublicEnv().supabasePublishableKey).toBe("eyJ_anon_123456");
+    } finally {
+      process.env.NEXT_PUBLIC_SUPABASE_URL = prevUrl;
+      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = prevPub;
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = prevAnon;
+    }
   });
 });

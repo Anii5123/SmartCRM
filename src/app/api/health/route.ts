@@ -3,7 +3,10 @@ import { NextResponse } from "next/server";
 export async function GET() {
   const checks = {
     supabaseUrl: Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL),
-    supabaseAnonKey: Boolean(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY),
+    supabasePublishableKey: Boolean(
+      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+    ),
     supabaseServiceRole: Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY),
     databaseUrl: Boolean(process.env.DATABASE_URL),
     smtpConfigured: Boolean(
