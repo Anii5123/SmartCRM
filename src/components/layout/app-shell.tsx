@@ -36,7 +36,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: "Contacts", href: "/contacts", icon: UserCheck },
   { label: "Deals", href: "/deals", icon: Kanban },
   { label: "Tasks", href: "/tasks", icon: CheckSquare },
-  { label: "Reports", href: "#reports", icon: BarChart3, badge: "Phase 6" },
+  { label: "Reports", href: "/reports", icon: BarChart3 },
   { label: "Team", href: "/team", icon: Building2 },
   { label: "Settings", href: "/settings", icon: Settings },
 ];

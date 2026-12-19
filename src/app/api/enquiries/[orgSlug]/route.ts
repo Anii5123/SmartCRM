@@ -3,6 +3,7 @@ import { z } from "zod";
 import { normalizeIndianPhone } from "@/lib/format";
 import { pickNextAssignee } from "@/lib/leads/assignment";
 import { deriveInitialLeadScore } from "@/lib/leads/constants";
+import { checkRateLimit } from "@/lib/security/rate-limit";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 const enquirySchema = z.object({
@@ -24,6 +25,19 @@ export async function POST(
   context: { params: Promise<{ orgSlug: string }> }
 ) {
   const { orgSlug } = await context.params;
+  const ip =
+    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+  const rl = checkRateLimit(`enquiry:${orgSlug}:${ip}`, 15, 60_000);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: "Too many enquiry submissions. Please try again shortly." },
+      {
+        status: 429,
+        headers: { "Retry-After": String(rl.retryAfterSec) },
+      }
+    );
+  }
+
   let body: unknown;
 
   try {

@@ -181,8 +181,16 @@ export function PublicEnquiryForm({
             <span>
               <strong>DPDP Privacy Notice &amp; Consent:</strong> I consent to{" "}
               <strong>{orgName}</strong> collecting and processing my contact
-              details to respond to this property enquiry. You may request data
-              export or deletion at any time.
+              details to respond to this property enquiry. Read our{" "}
+              <a
+                href="/privacy"
+                target="_blank"
+                rel="noreferrer"
+                className="font-semibold text-primary underline"
+              >
+                Privacy Policy
+              </a>
+              .
             </span>
           </label>
 

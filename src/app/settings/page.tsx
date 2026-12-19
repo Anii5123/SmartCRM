@@ -1,4 +1,5 @@
 import { AppShell } from "@/components/layout/app-shell";
+import { DpdpAndDemoPanel } from "@/components/settings/dpdp-and-demo-panel";
 import { OrgSettingsForm } from "@/components/settings/org-settings-form";
 import { canManageTeam } from "@/lib/auth/rbac";
 import { requireOrgContext } from "@/lib/auth/session";
@@ -89,6 +90,8 @@ export default async function SettingsPage() {
             </ul>
           )}
         </section>
+
+        <DpdpAndDemoPanel isOwner={isOwner} />
       </div>
     </AppShell>
   );

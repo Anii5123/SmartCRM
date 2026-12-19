@@ -111,7 +111,7 @@ export default async function DashboardPage() {
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-primary-soft px-2.5 py-0.5 text-xs font-semibold text-primary">
-              Phase 5 · AI Guidance Active
+              V1 Production Ready · Analytics &amp; DPDP Active
             </span>
             <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2.5 py-0.5 text-xs font-semibold text-foreground">
               Role: {formatRoleLabel(auth.membership.role)}
@@ -254,6 +254,13 @@ export default async function DashboardPage() {
               <span className="text-primary">Open Tasks →</span>
             </Link>
             <Link
+              href="/reports"
+              className="flex items-center justify-between rounded-lg border border-border bg-background px-4 py-3 font-semibold text-foreground transition hover:border-primary/40 hover:bg-primary-soft/40"
+            >
+              <span>Executive Reports, Charts &amp; CSV Export</span>
+              <span className="text-primary">Open Reports →</span>
+            </Link>
+            <Link
               href={`/enquiry/${auth.organization.slug}`}
               target="_blank"
               className="flex items-center justify-between rounded-lg border border-border bg-background px-4 py-3 font-semibold text-foreground transition hover:border-primary/40 hover:bg-primary-soft/40"
@@ -265,8 +272,15 @@ export default async function DashboardPage() {
           <div className="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
             <CheckCircle2 className="h-4 w-4 text-success" />
             <span>
-              Next up: <strong>Phase 6</strong> (Analytics Reports, Security
-              Hardening &amp; V1 Launch).
+              V1 MVP Complete! Seed sample data in{" "}
+              <Link href="/settings" className="font-semibold text-primary hover:underline">
+                Settings
+              </Link>{" "}
+              or view{" "}
+              <Link href="/showcase" className="font-semibold text-primary hover:underline">
+                Showcase
+              </Link>
+              .
             </span>
           </div>
         </section>

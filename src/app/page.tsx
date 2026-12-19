@@ -74,6 +74,12 @@ export default async function HomePage() {
             >
               Sign In to Existing Team
             </Link>
+            <Link
+              href="/showcase"
+              className="inline-flex items-center gap-2 rounded-lg border border-border bg-background px-5 py-2.5 text-sm font-semibold text-primary hover:bg-primary-soft"
+            >
+              Product Showcase
+            </Link>
           </div>
         </div>
 
@@ -95,11 +101,22 @@ export default async function HomePage() {
           />
         </div>
 
-        <div className="mt-6 flex items-center gap-2 text-xs text-muted-foreground">
-          <CheckCircle2 className="h-4 w-4 text-success" />
-          <span>
-            Phase 0 Foundation &amp; Phase 1 Multi-Tenant Auth/RBAC active.
-          </span>
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 text-success" />
+            <span>
+              SmartCRM V1 · Multi-Tenant Auth, Leads, Pipeline, Tasks, AI &amp;
+              Analytics.
+            </span>
+          </div>
+          <div className="flex gap-4">
+            <Link href="/showcase" className="font-semibold text-primary hover:underline">
+              Showcase
+            </Link>
+            <Link href="/privacy" className="font-semibold text-primary hover:underline">
+              Privacy Policy
+            </Link>
+          </div>
         </div>
       </main>
     </div>

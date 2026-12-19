@@ -14,7 +14,8 @@
     "test:phase2": "node --env-file=.env.local scripts/test-phase2-flows.mjs",
     "test:phase3": "node --env-file=.env.local scripts/test-phase3-flows.mjs",
     "test:phase4": "node --env-file=.env.local scripts/test-phase4-flows.mjs",
-    "test:phase5": "node --env-file=.env.local scripts/test-phase5-flows.mjs"
+    "test:phase5": "node --env-file=.env.local scripts/test-phase5-flows.mjs",
+    "test:phase6": "node --env-file=.env.local scripts/test-phase6-flows.mjs"
   },
   "dependencies": {
     "@google/genai": "^1.0.0",
