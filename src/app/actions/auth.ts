@@ -104,3 +104,53 @@ export async function signOutAction() {
   await supabase.auth.signOut();
   redirect("/login");
 }
+
+export async function requestPasswordResetAction(
+  _prev: ActionState,
+  formData: FormData
+): Promise<ActionState> {
+  const email = formData.get("email")?.toString().trim().toLowerCase() ?? "";
+  if (!z.string().email().safeParse(email).success) {
+    return { error: "Please enter a valid email address." };
+  }
+
+  const supabase = await createClient();
+  const appUrl =
+    process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: `${appUrl}/auth/callback?next=/reset-password`,
+  });
+
+  if (error) {
+    return { error: error.message };
+  }
+
+  return {
+    message:
+      "If an account exists for that email, a password reset link has been sent.",
+  };
+}
+
+export async function updatePasswordAction(
+  _prev: ActionState,
+  formData: FormData
+): Promise<ActionState> {
+  const password = formData.get("password")?.toString() ?? "";
+  const confirm = formData.get("confirmPassword")?.toString() ?? "";
+
+  if (password.length < 8) {
+    return { error: "Password must be at least 8 characters." };
+  }
+  if (password !== confirm) {
+    return { error: "Passwords do not match." };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) {
+    return { error: error.message };
+  }
+
+  redirect("/dashboard");
+}

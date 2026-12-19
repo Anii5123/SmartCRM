@@ -10,8 +10,9 @@ import {
   TrendingUp,
   Users,
 } from "lucide-react";
+import { EmptyDashboardDemoBanner } from "@/components/dashboard/empty-demo-banner";
 import { AppShell } from "@/components/layout/app-shell";
-import { formatRoleLabel } from "@/lib/auth/rbac";
+import { canManageTeam, formatRoleLabel } from "@/lib/auth/rbac";
 import { requireOrgContext } from "@/lib/auth/session";
 import { computePipelineSummary, type StageInfo } from "@/lib/deals/metrics";
 import { formatINR, formatIST } from "@/lib/format";
@@ -137,6 +138,12 @@ export default async function DashboardPage() {
           RLS Tenant Isolation Active
         </div>
       </div>
+
+      {(leadCount ?? 0) === 0 && (
+        <EmptyDashboardDemoBanner
+          isOwner={canManageTeam(auth.membership.role)}
+        />
+      )}
 
       {/* KPI Summary */}
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">

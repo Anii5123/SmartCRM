@@ -9,6 +9,7 @@ const PROTECTED_PREFIXES = [
   "/deals",
   "/tasks",
   "/reports",
+  "/reset-password",
   "/onboarding",
   "/team",
   "/settings",
