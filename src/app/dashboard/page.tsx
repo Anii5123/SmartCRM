@@ -4,6 +4,7 @@ import {
   Building2,
   CheckCircle2,
   Clock,
+  Flame,
   IndianRupee,
   ShieldCheck,
   TrendingUp,
@@ -29,6 +30,7 @@ export default async function DashboardPage() {
     { data: rawDeals },
     { data: rawStages },
     { data: rawTasks },
+    { data: rawHotLeads },
   ] = await Promise.all([
     supabase
       .from("memberships")
@@ -60,6 +62,13 @@ export default async function DashboardPage() {
       .eq("status", "pending")
       .order("due_at", { ascending: true })
       .limit(25),
+    supabase
+      .from("leads")
+      .select("id, name, requirement, budget_inr, score, ai_explanation")
+      .eq("organization_id", auth.organization.id)
+      .not("stage", "in", '("won","lost")')
+      .order("score", { ascending: false })
+      .limit(4),
   ]);
 
   const stages: StageInfo[] = (rawStages ?? []).map((s) => ({
@@ -102,7 +111,7 @@ export default async function DashboardPage() {
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-primary-soft px-2.5 py-0.5 text-xs font-semibold text-primary">
-              Phase 4 · Follow-Ups &amp; Automation Active
+              Phase 5 · AI Guidance Active
             </span>
             <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2.5 py-0.5 text-xs font-semibold text-foreground">
               Role: {formatRoleLabel(auth.membership.role)}
@@ -256,12 +265,64 @@ export default async function DashboardPage() {
           <div className="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
             <CheckCircle2 className="h-4 w-4 text-success" />
             <span>
-              Next up: <strong>Phase 5</strong> (Gemini AI Score Explanations,
-              Follow-Up Drafts &amp; Call Summaries).
+              Next up: <strong>Phase 6</strong> (Analytics Reports, Security
+              Hardening &amp; V1 Launch).
             </span>
           </div>
         </section>
       </div>
+
+      {/* Hot Leads (Score + Reason) */}
+      <section className="mt-6 rounded-card border border-border bg-card p-5 shadow-sm">
+        <div className="mb-3 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Flame className="h-4 w-4 text-danger" />
+            <h2 className="text-base font-bold text-foreground">
+              Hot Leads (Score + Reason)
+            </h2>
+          </div>
+          <Link
+            href="/leads"
+            className="text-xs font-semibold text-primary hover:underline"
+          >
+            All Leads →
+          </Link>
+        </div>
+
+        {(rawHotLeads ?? []).length === 0 ? (
+          <p className="text-xs text-muted-foreground">
+            No active leads scored yet. Add a lead to see score insights.
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            {(rawHotLeads ?? []).map((hl) => (
+              <Link
+                key={hl.id as string}
+                href={`/leads/${hl.id as string}`}
+                className="rounded-lg border border-border bg-background p-3.5 transition hover:border-primary/40"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-bold text-foreground">
+                    {hl.name as string}
+                  </span>
+                  <span className="rounded-full bg-danger-soft px-2 py-0.5 text-xs font-bold text-danger">
+                    {Number(hl.score ?? 0)}/100
+                  </span>
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {(hl.requirement as string) || "Enquiry"} ·{" "}
+                  {hl.budget_inr ? formatINR(Number(hl.budget_inr)) : "Budget N/A"}
+                </p>
+                {hl.ai_explanation && (
+                  <p className="mt-1.5 text-[11px] text-foreground">
+                    {hl.ai_explanation as string}
+                  </p>
+                )}
+              </Link>
+            ))}
+          </div>
+        )}
+      </section>
     </AppShell>
   );
 }

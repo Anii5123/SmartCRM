@@ -83,6 +83,7 @@ export default async function LeadDetailPage({
     requirement: (row.requirement as string | null) ?? null,
     score: Number(row.score ?? 0),
     scoreBreakdown: (row.score_breakdown as Record<string, number>) ?? {},
+    aiExplanation: (row.ai_explanation as string | null) ?? null,
     consentGiven: Boolean(row.consent_given),
     consentTimestamp: (row.consent_timestamp as string | null) ?? null,
     convertedContactId: (row.converted_contact_id as string | null) ?? null,

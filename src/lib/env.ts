@@ -33,7 +33,7 @@ const serverEnvSchema = z
     SMTP_PASS: z.string().optional(),
     EMAIL_FROM: z.string().optional(),
     GEMINI_API_KEY: z.string().optional(),
-    GEMINI_MODEL: z.string().default("gemini-2.5-flash"),
+    GEMINI_MODEL: z.string().default("gemini-flash-latest"),
     CRON_SECRET: z.string().optional(),
   })
   .refine(
