@@ -49,3 +49,6 @@ desktop.ini
 .idea/
 *.swp
 *.swo
+
+# Internal engineering documentation (kept local)
+docs/

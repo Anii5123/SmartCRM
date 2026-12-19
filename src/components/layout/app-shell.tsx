@@ -35,7 +35,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: "Leads", href: "/leads", icon: Users },
   { label: "Contacts", href: "/contacts", icon: UserCheck },
   { label: "Deals", href: "/deals", icon: Kanban },
-  { label: "Tasks", href: "#tasks", icon: CheckSquare, badge: "Phase 4" },
+  { label: "Tasks", href: "/tasks", icon: CheckSquare },
   { label: "Reports", href: "#reports", icon: BarChart3, badge: "Phase 6" },
   { label: "Team", href: "/team", icon: Building2 },
   { label: "Settings", href: "/settings", icon: Settings },
@@ -45,8 +45,8 @@ const MOBILE_NAV = [
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { label: "Leads", href: "/leads", icon: Users },
   { label: "Deals", href: "/deals", icon: Kanban },
+  { label: "Tasks", href: "/tasks", icon: CheckSquare },
   { label: "Contacts", href: "/contacts", icon: UserCheck },
-  { label: "Team", href: "/team", icon: Building2 },
 ];
 
 export function AppShell({
@@ -192,14 +192,13 @@ export function AppShell({
                 <Plus className="h-3.5 w-3.5" />
                 Lead
               </Link>
-              <button
-                type="button"
-                title="Task creation unlocks in Phase 4"
+              <Link
+                href="/tasks?new=1"
                 className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-semibold text-foreground transition hover:bg-secondary"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Task
-              </button>
+              </Link>
               <div
                 title={`${auth.user.fullName} (${formatRoleLabel(auth.membership.role)})`}
                 className="ml-1 flex h-8 w-8 items-center justify-center rounded-full bg-primary-soft text-xs font-bold text-primary"

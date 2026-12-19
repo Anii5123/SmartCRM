@@ -1,9 +1,10 @@
 import Link from "next/link";
 import {
+  AlertTriangle,
   Building2,
   CheckCircle2,
+  Clock,
   IndianRupee,
-  Lock,
   ShieldCheck,
   TrendingUp,
   Users,
@@ -14,6 +15,8 @@ import { requireOrgContext } from "@/lib/auth/session";
 import { computePipelineSummary, type StageInfo } from "@/lib/deals/metrics";
 import { formatINR, formatIST } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
+import { classifyTaskBucket, TASK_TYPE_LABELS } from "@/lib/tasks/schedule";
+import type { TaskStatus, TaskType } from "@/types/crm";
 
 export default async function DashboardPage() {
   const auth = await requireOrgContext();
@@ -25,6 +28,7 @@ export default async function DashboardPage() {
     { count: contactCount },
     { data: rawDeals },
     { data: rawStages },
+    { data: rawTasks },
   ] = await Promise.all([
     supabase
       .from("memberships")
@@ -49,6 +53,13 @@ export default async function DashboardPage() {
         "id, name, slug, sort_order, default_probability, is_won, is_lost"
       )
       .eq("organization_id", auth.organization.id),
+    supabase
+      .from("tasks")
+      .select("id, title, task_type, due_at, status")
+      .eq("organization_id", auth.organization.id)
+      .eq("status", "pending")
+      .order("due_at", { ascending: true })
+      .limit(25),
   ]);
 
   const stages: StageInfo[] = (rawStages ?? []).map((s) => ({
@@ -71,25 +82,44 @@ export default async function DashboardPage() {
     stages
   );
 
+  const now = new Date();
+  const pendingTasks = (rawTasks ?? []).map((t) => ({
+    id: t.id as string,
+    title: t.title as string,
+    taskType: t.task_type as TaskType,
+    dueAt: t.due_at as string,
+    bucket: classifyTaskBucket(
+      { dueAt: t.due_at as string, status: t.status as TaskStatus },
+      now
+    ),
+  }));
+  const overdueTasks = pendingTasks.filter((t) => t.bucket === "overdue");
+  const todayTasks = pendingTasks.filter((t) => t.bucket === "today");
+
   return (
     <AppShell auth={auth}>
       <div className="mb-6 flex flex-col justify-between gap-4 rounded-card border border-border bg-card p-5 shadow-sm sm:flex-row sm:items-center">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-primary-soft px-2.5 py-0.5 text-xs font-semibold text-primary">
-              Phase 3 · Kanban Pipeline &amp; Deals Active
+              Phase 4 · Follow-Ups &amp; Automation Active
             </span>
             <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2.5 py-0.5 text-xs font-semibold text-foreground">
               Role: {formatRoleLabel(auth.membership.role)}
             </span>
           </div>
           <h1 className="mt-2 text-2xl font-bold tracking-tight text-foreground">
-            Welcome, {auth.user.fullName}
+            Good morning, {auth.user.fullName}. {todayTasks.length} follow-up
+            {todayTasks.length === 1 ? "" : "s"} due today,{" "}
+            <span className={overdueTasks.length > 0 ? "text-danger" : ""}>
+              {overdueTasks.length} overdue
+            </span>
+            .
           </h1>
           <p className="mt-1 text-xs text-muted-foreground">
             Workspace: <strong>{auth.organization.name}</strong> ·{" "}
-            {formatIST(new Date(), { includeTime: true })} IST ·{" "}
-            {memberCount ?? 1} active team member(s)
+            {formatIST(now, { includeTime: true })} IST · {memberCount ?? 1}{" "}
+            active team member(s)
           </p>
         </div>
 
@@ -128,34 +158,63 @@ export default async function DashboardPage() {
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {/* RBAC Scope Summary */}
+        {/* Today's & Overdue Tasks */}
         <section className="rounded-card border border-border bg-card p-5 shadow-sm">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-base font-bold text-foreground">
-              Your Active Role Permissions
+              Today&apos;s &amp; Overdue Follow-Ups
             </h2>
-            <Lock className="h-4 w-4 text-muted-foreground" />
+            <Link
+              href="/tasks"
+              className="text-xs font-semibold text-primary hover:underline"
+            >
+              View All Tasks →
+            </Link>
           </div>
-          <dl className="grid grid-cols-2 gap-3 text-xs">
-            <PermissionItem label="View Leads" value={auth.permissions.viewLeads} />
-            <PermissionItem
-              label="Assign Leads"
-              value={auth.permissions.assignLeads}
-            />
-            <PermissionItem label="Edit Deals" value={auth.permissions.editDeals} />
-            <PermissionItem
-              label="Revenue Reports"
-              value={auth.permissions.revenueReports}
-            />
-            <PermissionItem
-              label="Customer History"
-              value={auth.permissions.customerHistory}
-            />
-            <PermissionItem
-              label="Users & Settings"
-              value={auth.permissions.usersAndSettings ? "Allowed" : "Restricted"}
-            />
-          </dl>
+
+          {overdueTasks.length === 0 && todayTasks.length === 0 ? (
+            <div className="rounded-lg border border-dashed border-border bg-background p-6 text-center text-xs text-muted-foreground">
+              You&apos;re caught up for today!{" "}
+              <Link
+                href="/tasks?new=1"
+                className="font-semibold text-primary hover:underline"
+              >
+                Schedule a follow-up
+              </Link>
+            </div>
+          ) : (
+            <ul className="space-y-2.5 text-xs">
+              {[...overdueTasks, ...todayTasks].slice(0, 5).map((t) => (
+                <li
+                  key={t.id}
+                  className="flex items-center justify-between rounded-lg border border-border bg-background px-3.5 py-2.5"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      {t.bucket === "overdue" ? (
+                        <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-danger" />
+                      ) : (
+                        <Clock className="h-3.5 w-3.5 shrink-0 text-primary" />
+                      )}
+                      <span className="truncate font-semibold text-foreground">
+                        {t.title}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-muted-foreground">
+                      {TASK_TYPE_LABELS[t.taskType]} ·{" "}
+                      {formatIST(t.dueAt, { includeTime: true })} IST
+                    </div>
+                  </div>
+                  <Link
+                    href="/tasks"
+                    className="ml-3 shrink-0 rounded bg-primary-soft px-2 py-1 text-[11px] font-semibold text-primary"
+                  >
+                    Open
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
 
         {/* Quick Workspace Actions */}
@@ -172,18 +231,18 @@ export default async function DashboardPage() {
               <span className="text-primary">Open Leads →</span>
             </Link>
             <Link
-              href="/contacts"
-              className="flex items-center justify-between rounded-lg border border-border bg-background px-4 py-3 font-semibold text-foreground transition hover:border-primary/40 hover:bg-primary-soft/40"
-            >
-              <span>360° Customer Profiles &amp; Documents</span>
-              <span className="text-primary">Open Contacts →</span>
-            </Link>
-            <Link
               href="/deals"
               className="flex items-center justify-between rounded-lg border border-border bg-background px-4 py-3 font-semibold text-foreground transition hover:border-primary/40 hover:bg-primary-soft/40"
             >
               <span>Sales Pipeline Kanban &amp; Property Catalog</span>
               <span className="text-primary">Open Deals →</span>
+            </Link>
+            <Link
+              href="/tasks"
+              className="flex items-center justify-between rounded-lg border border-border bg-background px-4 py-3 font-semibold text-foreground transition hover:border-primary/40 hover:bg-primary-soft/40"
+            >
+              <span>Follow-Ups, Calendar &amp; Escalation Alerts</span>
+              <span className="text-primary">Open Tasks →</span>
             </Link>
             <Link
               href={`/enquiry/${auth.organization.slug}`}
@@ -197,8 +256,8 @@ export default async function DashboardPage() {
           <div className="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
             <CheckCircle2 className="h-4 w-4 text-success" />
             <span>
-              Next up: <strong>Phase 4</strong> (Tasks, Follow-ups, Calendar
-              &amp; Cron Rules).
+              Next up: <strong>Phase 5</strong> (Gemini AI Score Explanations,
+              Follow-Up Drafts &amp; Call Summaries).
             </span>
           </div>
         </section>
@@ -228,17 +287,6 @@ function KpiCard({
       </div>
       <div className="mt-3 text-2xl font-bold text-foreground">{value}</div>
       <div className="mt-1 text-xs text-muted-foreground">{subtitle}</div>
-    </div>
-  );
-}
-
-function PermissionItem({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-lg border border-border bg-background px-3 py-2">
-      <dt className="text-[11px] text-muted-foreground">{label}</dt>
-      <dd className="mt-0.5 font-semibold capitalize text-foreground">
-        {value.replace(/_/g, " ")}
-      </dd>
     </div>
   );
 }

@@ -1,12 +1,14 @@
 "use client";
 
-import React, { useState, useTransition } from "react";
+import React, { useActionState, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
+  CalendarPlus,
   CheckCircle2,
   Flame,
+  Mail,
   MessageCircle,
   Phone,
   Sparkles,
@@ -19,6 +21,11 @@ import {
   logLeadActivityAction,
   updateLeadAction,
 } from "@/app/actions/leads";
+import {
+  createTaskAction,
+  sendCrmEmailAction,
+  type TaskActionState,
+} from "@/app/actions/tasks";
 import type { AssigneeOption } from "@/components/leads/leads-workspace";
 import { formatINR, formatIST } from "@/lib/format";
 import {
@@ -27,6 +34,7 @@ import {
   LEAD_SIDE_OUTCOME_LABELS,
   LEAD_STAGE_LABELS,
 } from "@/lib/leads/constants";
+import { TASK_TYPE_LABELS } from "@/lib/tasks/schedule";
 import type { LeadPriority, LeadSideOutcome, LeadStage } from "@/types/crm";
 
 export interface LeadDetailData {
@@ -79,7 +87,20 @@ export function LeadDetailClient({
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [createDealOnConvert, setCreateDealOnConvert] = useState(true);
+  const [showEmailForm, setShowEmailForm] = useState(false);
+  const [emailSubject, setEmailSubject] = useState("");
+  const [emailBody, setEmailBody] = useState("");
   const [isPending, startTransition] = useTransition();
+  const [taskState, taskFormAction, taskPending] = useActionState<
+    TaskActionState,
+    FormData
+  >(createTaskAction, {});
+
+  const defaultDueIst = new Date(
+    Date.now() + 24 * 60 * 60 * 1000 + 5.5 * 60 * 60 * 1000
+  )
+    .toISOString()
+    .slice(0, 16);
 
   const waUrl = buildWhatsAppUrl(lead.phone);
   const priStyle = LEAD_PRIORITY_STYLES[lead.priority];
@@ -214,7 +235,69 @@ export function LeadDetailClient({
                 WhatsApp
               </a>
             )}
+            {lead.email && (
+              <button
+                type="button"
+                onClick={() => setShowEmailForm((v) => !v)}
+                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-border bg-background py-2 text-xs font-semibold text-foreground hover:bg-secondary"
+              >
+                <Mail className="h-3.5 w-3.5 text-primary" />
+                Email
+              </button>
+            )}
           </div>
+
+          {showEmailForm && lead.email && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                setErrorMsg(null);
+                setStatusMsg(null);
+                startTransition(async () => {
+                  const res = await sendCrmEmailAction({
+                    toEmail: lead.email!,
+                    subject: emailSubject,
+                    body: emailBody,
+                    leadId: lead.id,
+                  });
+                  if (res.error) setErrorMsg(res.error);
+                  if (res.success) {
+                    setStatusMsg(res.success);
+                    setEmailSubject("");
+                    setEmailBody("");
+                    setShowEmailForm(false);
+                  }
+                });
+              }}
+              className="space-y-2 rounded-lg border border-border bg-background p-3 text-xs"
+            >
+              <div className="font-semibold text-foreground">
+                Send Email to {lead.email}
+              </div>
+              <input
+                required
+                value={emailSubject}
+                onChange={(e) => setEmailSubject(e.target.value)}
+                placeholder="Subject"
+                className="w-full rounded border border-border bg-card px-2.5 py-1.5 text-xs"
+              />
+              <textarea
+                rows={3}
+                required
+                value={emailBody}
+                onChange={(e) => setEmailBody(e.target.value)}
+                placeholder="Write your email message..."
+                className="w-full rounded border border-border bg-card px-2.5 py-1.5 text-xs"
+              />
+              <button
+                type="submit"
+                disabled={isPending}
+                className="rounded bg-primary px-3 py-1.5 text-xs font-semibold text-white"
+              >
+                {isPending ? "Sending..." : "Send Email"}
+              </button>
+            </form>
+          )}
 
           <dl className="space-y-2.5 border-t border-border pt-4 text-xs">
             <div>
@@ -348,6 +431,62 @@ export function LeadDetailClient({
                 </select>
               </div>
             )}
+          </div>
+
+          {/* Schedule Follow-Up / Site Visit */}
+          <div className="rounded-card border border-border bg-card p-5 shadow-sm">
+            <div className="mb-3 flex items-center gap-2">
+              <CalendarPlus className="h-4 w-4 text-primary" />
+              <h2 className="text-sm font-bold text-foreground">
+                Schedule Follow-Up
+              </h2>
+            </div>
+
+            {taskState.error && (
+              <div className="mb-2 rounded bg-danger-soft px-2.5 py-1.5 text-[11px] text-danger">
+                {taskState.error}
+              </div>
+            )}
+            {taskState.success && (
+              <div className="mb-2 rounded bg-success-soft px-2.5 py-1.5 text-[11px] text-success">
+                {taskState.success}
+              </div>
+            )}
+
+            <form action={taskFormAction} className="space-y-2.5 text-xs">
+              <input type="hidden" name="leadId" value={lead.id} />
+              <input
+                name="title"
+                required
+                defaultValue={`Follow up with ${lead.name}`}
+                className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs"
+              />
+              <select
+                name="taskType"
+                defaultValue="follow_up"
+                className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs"
+              >
+                {Object.entries(TASK_TYPE_LABELS).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+              <input
+                name="dueAt"
+                type="datetime-local"
+                required
+                defaultValue={defaultDueIst}
+                className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs"
+              />
+              <button
+                type="submit"
+                disabled={taskPending}
+                className="w-full rounded-lg border border-border bg-background py-2 text-xs font-semibold text-primary hover:bg-primary-soft"
+              >
+                {taskPending ? "Scheduling..." : "Add to Tasks"}
+              </button>
+            </form>
           </div>
         </section>
 
@@ -500,6 +639,62 @@ export function LeadDetailClient({
                 </button>
               </div>
             )}
+          </div>
+
+          {/* Schedule Follow-Up / Site Visit */}
+          <div className="rounded-card border border-border bg-card p-5 shadow-sm">
+            <div className="mb-3 flex items-center gap-2">
+              <CalendarPlus className="h-4 w-4 text-primary" />
+              <h2 className="text-sm font-bold text-foreground">
+                Schedule Follow-Up
+              </h2>
+            </div>
+
+            {taskState.error && (
+              <div className="mb-2 rounded bg-danger-soft px-2.5 py-1.5 text-[11px] text-danger">
+                {taskState.error}
+              </div>
+            )}
+            {taskState.success && (
+              <div className="mb-2 rounded bg-success-soft px-2.5 py-1.5 text-[11px] text-success">
+                {taskState.success}
+              </div>
+            )}
+
+            <form action={taskFormAction} className="space-y-2.5 text-xs">
+              <input type="hidden" name="leadId" value={lead.id} />
+              <input
+                name="title"
+                required
+                defaultValue={`Follow up with ${lead.name}`}
+                className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs"
+              />
+              <select
+                name="taskType"
+                defaultValue="follow_up"
+                className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs"
+              >
+                {Object.entries(TASK_TYPE_LABELS).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+              <input
+                name="dueAt"
+                type="datetime-local"
+                required
+                defaultValue={defaultDueIst}
+                className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs"
+              />
+              <button
+                type="submit"
+                disabled={taskPending}
+                className="w-full rounded-lg border border-border bg-background py-2 text-xs font-semibold text-primary hover:bg-primary-soft"
+              >
+                {taskPending ? "Scheduling..." : "Add to Tasks"}
+              </button>
+            </form>
           </div>
         </section>
       </div>
