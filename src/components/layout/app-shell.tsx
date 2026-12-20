@@ -67,10 +67,10 @@ export function AppShell({
     .slice(0, 2);
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
-      <div className="flex min-h-screen">
+    <div className="min-h-screen bg-background text-foreground lg:h-screen lg:overflow-hidden">
+      <div className="flex min-h-screen lg:h-full">
         {/* Desktop Sidebar */}
-        <aside className="hidden w-64 shrink-0 flex-col border-r border-border bg-card lg:flex">
+        <aside className="hidden w-64 shrink-0 flex-col border-r border-border bg-card lg:flex lg:h-full lg:overflow-y-auto">
           <div className="flex h-16 items-center gap-2.5 border-b border-border px-5">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-sm font-bold text-white">
               S
@@ -143,8 +143,8 @@ export function AppShell({
         </aside>
 
         {/* Main Workspace */}
-        <div className="flex min-w-0 flex-1 flex-col pb-20 lg:pb-0">
-          <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-4 border-b border-border bg-card/95 px-4 backdrop-blur lg:px-8">
+        <div className="flex min-w-0 flex-1 flex-col pb-20 lg:h-full lg:overflow-hidden lg:pb-0">
+          <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between gap-4 border-b border-border bg-card/95 px-4 backdrop-blur lg:px-8">
             <div className="flex items-center gap-3 lg:hidden">
               <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-sm font-bold text-white">
                 S
@@ -266,9 +266,11 @@ export function AppShell({
             </div>
           </header>
 
-          <main className="mx-auto w-full max-w-7xl flex-1 p-4 lg:p-8">
-            {children}
-          </main>
+          <div className="flex-1 lg:overflow-y-auto">
+            <main className="mx-auto w-full max-w-7xl p-4 lg:p-8">
+              {children}
+            </main>
+          </div>
         </div>
       </div>
 
