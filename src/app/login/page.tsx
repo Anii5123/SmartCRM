@@ -11,6 +11,8 @@ function LoginForm() {
   const searchParams = useSearchParams();
   const next = searchParams.get("next") ?? "";
   const callbackError = searchParams.get("error");
+  const registered = searchParams.get("registered") === "1";
+  const needsConfirm = searchParams.get("confirm") === "1";
   const [state, formAction, pending] = useActionState(
     signInAction,
     initialState
@@ -32,6 +34,14 @@ function LoginForm() {
             </p>
           </div>
         </div>
+
+        {registered && !state.error && (
+          <div className="mb-4 rounded-lg border border-success/30 bg-success-soft px-3.5 py-2.5 text-xs font-medium text-success">
+            {needsConfirm
+              ? "Account created! Check your email to confirm your address, then sign in below."
+              : "Account created successfully! Please sign in to continue."}
+          </div>
+        )}
 
         {(state.error || callbackError) && (
           <div className="mb-4 rounded-lg border border-danger/30 bg-danger-soft px-3.5 py-2.5 text-xs font-medium text-danger">

@@ -89,14 +89,21 @@ export async function signUpAction(
     return { error: error.message };
   }
 
+  // Always move newly registered users directly to the login page instead of
+  // entering the app or staying on /signup.
+  const confirmFlag = data.session ? "0" : "1";
   if (data.session) {
-    redirect(nextPath === "/dashboard" ? "/onboarding" : nextPath);
+    await supabase.auth.signOut();
   }
 
-  return {
-    message:
-      "Account created! Check your email inbox to confirm your address before signing in.",
-  };
+  const loginParams = new URLSearchParams({
+    registered: "1",
+    confirm: confirmFlag,
+  });
+  if (nextPath !== "/dashboard") {
+    loginParams.set("next", nextPath);
+  }
+  redirect(`/login?${loginParams.toString()}`);
 }
 
 export async function signOutAction() {

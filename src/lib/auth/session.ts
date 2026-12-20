@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -107,10 +108,12 @@ export async function getUserMemberships(
  * Requires both an authenticated user and an active organization membership.
  * Redirects to /onboarding if the user does not belong to any organization yet.
  */
-export async function requireOrgContext(): Promise<AuthContext> {
+export const requireOrgContext = cache(async (): Promise<AuthContext> => {
   const user = await requireUser();
-  const memberships = await getUserMemberships(user.id);
-  const cookieStore = await cookies();
+  const [memberships, cookieStore] = await Promise.all([
+    getUserMemberships(user.id),
+    cookies(),
+  ]);
   const preferredOrgId = cookieStore.get(ACTIVE_ORG_COOKIE)?.value ?? null;
   const active = resolveActiveMembership(memberships, preferredOrgId);
 
@@ -134,4 +137,4 @@ export async function requireOrgContext(): Promise<AuthContext> {
     organization: active.organization,
     permissions: getPermissionsForRole(active.role),
   };
-}
+});

@@ -9,14 +9,42 @@ const PROTECTED_PREFIXES = [
   "/deals",
   "/tasks",
   "/reports",
+  "/profile",
   "/reset-password",
   "/onboarding",
   "/team",
   "/settings",
 ];
-const AUTH_PAGES = ["/login", "/signup"];
+const AUTH_PAGES = ["/login", "/signup", "/forgot-password"];
 
 export async function updateSession(request: NextRequest) {
+  const pathname = request.nextUrl.pathname;
+  const isProtected = PROTECTED_PREFIXES.some((prefix) =>
+    pathname.startsWith(prefix)
+  );
+  const isAuthPage = AUTH_PAGES.some((prefix) => pathname.startsWith(prefix));
+
+  // Skip middleware auth work for public routes and API endpoints
+  if (!isProtected && !isAuthPage) {
+    return NextResponse.next({ request });
+  }
+
+  const hasAuthCookie = request.cookies
+    .getAll()
+    .some((c) => c.name.startsWith("sb-") && c.name.includes("auth-token"));
+
+  // Fast-path redirect when no session cookie exists at all
+  if (!hasAuthCookie && isProtected) {
+    const loginUrl = request.nextUrl.clone();
+    loginUrl.pathname = "/login";
+    loginUrl.searchParams.set("next", pathname);
+    return NextResponse.redirect(loginUrl);
+  }
+
+  if (!hasAuthCookie && isAuthPage) {
+    return NextResponse.next({ request });
+  }
+
   let response = NextResponse.next({ request });
   const { NEXT_PUBLIC_SUPABASE_URL, supabasePublishableKey } = getPublicEnv();
 
@@ -47,24 +75,19 @@ export async function updateSession(request: NextRequest) {
     }
   );
 
+  // Refresh session locally; server components still enforce strict getUser()
   const {
-    data: { user },
-  } = await supabase.auth.getUser();
+    data: { session },
+  } = await supabase.auth.getSession();
 
-  const pathname = request.nextUrl.pathname;
-  const isProtected = PROTECTED_PREFIXES.some((prefix) =>
-    pathname.startsWith(prefix)
-  );
-  const isAuthPage = AUTH_PAGES.some((prefix) => pathname.startsWith(prefix));
-
-  if (!user && isProtected) {
+  if (!session && isProtected) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/login";
     loginUrl.searchParams.set("next", pathname);
     return NextResponse.redirect(loginUrl);
   }
 
-  if (user && isAuthPage) {
+  if (session && isAuthPage) {
     const dashUrl = request.nextUrl.clone();
     dashUrl.pathname = "/dashboard";
     return NextResponse.redirect(dashUrl);
