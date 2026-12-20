@@ -110,7 +110,7 @@ export async function createTaskAction(
       type: "task.assigned",
       title: `New Task: ${parsed.data.title}`,
       body: TASK_TYPE_LABELS[parsed.data.taskType as TaskType],
-      link: "/tasks",
+      link: `/tasks?taskId=${created.id}`,
     });
   }
 

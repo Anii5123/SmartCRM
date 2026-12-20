@@ -14,7 +14,7 @@ import type { TaskStatus, TaskType } from "@/types/crm";
 export default async function TasksPage({
   searchParams,
 }: {
-  searchParams: Promise<{ new?: string }>;
+  searchParams: Promise<{ new?: string; taskId?: string }>;
 }) {
   const sp = await searchParams;
   const auth = await requireOrgContext();
@@ -124,6 +124,7 @@ export default async function TasksPage({
         canAssign={canAssignLeads(auth.membership.role)}
         canRunAutomation={canRunAutomation}
         openNewModalInitially={sp.new === "1"}
+        initialTaskId={sp.taskId}
       />
     </AppShell>
   );

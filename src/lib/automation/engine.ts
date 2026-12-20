@@ -242,7 +242,7 @@ export async function runAutomationSweep(options?: {
         type: "task.due_reminder",
         title: `${typeLabel}: ${task.title}`,
         body: `Due ${dueStr} IST`,
-        link: "/tasks",
+        link: `/tasks?taskId=${task.id}`,
       });
 
       if (sendEmails) {

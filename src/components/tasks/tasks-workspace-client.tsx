@@ -73,6 +73,7 @@ export function TasksWorkspaceClient({
   canAssign,
   canRunAutomation,
   openNewModalInitially,
+  initialTaskId,
 }: {
   tasks: TaskRowItem[];
   notifications: NotificationItem[];
@@ -83,10 +84,30 @@ export function TasksWorkspaceClient({
   canAssign: boolean;
   canRunAutomation: boolean;
   openNewModalInitially?: boolean;
+  initialTaskId?: string;
 }) {
-  const [activeTab, setActiveTab] = useState<TaskBucket | "calendar">("today");
+  const initialSelectedTask = useMemo(
+    () => (initialTaskId ? tasks.find((t) => t.id === initialTaskId) ?? null : null),
+    [initialTaskId, tasks]
+  );
+  const [activeTab, setActiveTab] = useState<TaskBucket | "calendar">(() =>
+    initialSelectedTask
+      ? classifyTaskBucket(
+          { dueAt: initialSelectedTask.dueAt, status: initialSelectedTask.status },
+          new Date()
+        )
+      : "today"
+  );
   const [showNewModal, setShowNewModal] = useState(
     Boolean(openNewModalInitially)
+  );
+  const [selectedTask, setSelectedTask] = useState<TaskRowItem | null>(
+    initialSelectedTask
+  );
+  const [selectedFallbackAlert, setSelectedFallbackAlert] =
+    useState<NotificationItem | null>(null);
+  const [highlightedTaskId, setHighlightedTaskId] = useState<string | null>(
+    initialSelectedTask?.id ?? null
   );
   const [actionMsg, setActionMsg] = useState<TaskActionState>({});
   const [isPending, startTransition] = useTransition();
@@ -186,6 +207,46 @@ export function TasksWorkspaceClient({
       const res = await markAllNotificationsReadAction();
       setActionMsg(res);
     });
+  };
+
+  const resolveTaskForAlert = (n: NotificationItem): TaskRowItem | null => {
+    if (n.link) {
+      const qIndex = n.link.indexOf("?");
+      if (qIndex !== -1) {
+        const params = new URLSearchParams(n.link.slice(qIndex + 1));
+        const taskId = params.get("taskId");
+        if (taskId) {
+          const byId = tasks.find((t) => t.id === taskId);
+          if (byId) return byId;
+        }
+      }
+    }
+    const colonIdx = n.title.indexOf(": ");
+    const candidateTitle = (
+      colonIdx !== -1 ? n.title.slice(colonIdx + 2) : n.title
+    )
+      .trim()
+      .toLowerCase();
+    return (
+      tasks.find((t) => t.title.trim().toLowerCase() === candidateTitle) ?? null
+    );
+  };
+
+  const handleViewAlert = (n: NotificationItem) => {
+    const matchedTask = resolveTaskForAlert(n);
+    if (matchedTask) {
+      const bucket = classifyTaskBucket(
+        { dueAt: matchedTask.dueAt, status: matchedTask.status },
+        new Date()
+      );
+      setActiveTab(bucket);
+      setHighlightedTaskId(matchedTask.id);
+      setSelectedTask(matchedTask);
+      setSelectedFallbackAlert(null);
+      return;
+    }
+    setSelectedTask(null);
+    setSelectedFallbackAlert(n);
   };
 
   const visibleTasks =
@@ -364,11 +425,16 @@ export function TasksWorkspaceClient({
             <div className="space-y-3">
               {visibleTasks.map((t) => {
                 const isOverdue = activeTab === "overdue";
+                const isHighlighted = highlightedTaskId === t.id;
                 return (
                   <div
                     key={t.id}
                     className={`flex flex-col justify-between gap-3 rounded-card border bg-card p-4 shadow-sm sm:flex-row sm:items-center ${
-                      isOverdue ? "border-danger/40" : "border-border"
+                      isHighlighted
+                        ? "border-primary ring-2 ring-primary/20"
+                        : isOverdue
+                          ? "border-danger/40"
+                          : "border-border"
                     }`}
                   >
                     <div className="min-w-0 space-y-1">
@@ -486,13 +552,29 @@ export function TasksWorkspaceClient({
                   {n.body && <div className="mt-0.5 text-[11px]">{n.body}</div>}
                   <div className="mt-1.5 flex items-center justify-between text-[10px] text-muted-foreground">
                     <span>{formatIST(n.createdAt, { includeTime: true })}</span>
-                    {n.link && (
+                    {n.link?.startsWith("/tasks") ? (
+                      <button
+                        type="button"
+                        onClick={() => handleViewAlert(n)}
+                        className="font-semibold text-primary hover:underline"
+                      >
+                        View →
+                      </button>
+                    ) : n.link ? (
                       <Link
                         href={n.link}
                         className="font-semibold text-primary hover:underline"
                       >
                         View →
                       </Link>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleViewAlert(n)}
+                        className="font-semibold text-primary hover:underline"
+                      >
+                        View →
+                      </button>
                     )}
                   </div>
                 </li>
@@ -501,6 +583,157 @@ export function TasksWorkspaceClient({
           )}
         </aside>
       </div>
+
+      {/* TASK / ALERT DETAIL MODAL */}
+      {(selectedTask || selectedFallbackAlert) && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/40 p-4">
+          <div className="w-full max-w-md rounded-card border border-border bg-card p-6 shadow-lg">
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded bg-primary-soft px-2 py-0.5 text-[10px] font-bold text-primary">
+                    {selectedTask
+                      ? TASK_TYPE_LABELS[selectedTask.taskType]
+                      : "Alert Details"}
+                  </span>
+                  {selectedTask && (
+                    <span className="rounded bg-secondary px-2 py-0.5 text-[10px] font-semibold capitalize text-foreground">
+                      {selectedTask.status}
+                    </span>
+                  )}
+                </div>
+                <h2 className="mt-2 text-base font-bold text-foreground">
+                  {selectedTask ? selectedTask.title : selectedFallbackAlert?.title}
+                </h2>
+              </div>
+              <button
+                type="button"
+                aria-label="Close details"
+                onClick={() => {
+                  setSelectedTask(null);
+                  setSelectedFallbackAlert(null);
+                }}
+                className="rounded-lg p-1 text-muted-foreground hover:bg-secondary"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {selectedTask ? (
+              <div className="space-y-3 text-xs">
+                <div className="rounded-lg bg-secondary/60 p-3 space-y-1.5">
+                  <div>
+                    <span className="font-semibold text-foreground">Due: </span>
+                    <span className="text-muted-foreground">
+                      {formatIST(selectedTask.dueAt, { includeTime: true })} IST
+                    </span>
+                  </div>
+                  <div>
+                    <span className="font-semibold text-foreground">Owner: </span>
+                    <span className="text-muted-foreground">
+                      {selectedTask.assigneeName}
+                    </span>
+                  </div>
+                  {selectedTask.description && (
+                    <div>
+                      <span className="font-semibold text-foreground">
+                        Notes:{" "}
+                      </span>
+                      <span className="text-muted-foreground">
+                        {selectedTask.description}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {(selectedTask.leadId ||
+                  selectedTask.contactId ||
+                  selectedTask.dealTitle) && (
+                  <div className="flex flex-wrap gap-2">
+                    {selectedTask.leadId && (
+                      <Link
+                        href={`/leads/${selectedTask.leadId}`}
+                        className="rounded-lg border border-border bg-background px-3 py-1.5 font-semibold text-primary hover:bg-secondary"
+                      >
+                        Open Lead: {selectedTask.leadName || "View"}
+                      </Link>
+                    )}
+                    {selectedTask.contactId && (
+                      <Link
+                        href={`/contacts/${selectedTask.contactId}`}
+                        className="rounded-lg border border-border bg-background px-3 py-1.5 font-semibold text-primary hover:bg-secondary"
+                      >
+                        Open Customer: {selectedTask.contactName || "View"}
+                      </Link>
+                    )}
+                    {selectedTask.dealTitle && (
+                      <Link
+                        href="/deals"
+                        className="rounded-lg border border-border bg-background px-3 py-1.5 font-semibold text-primary hover:bg-secondary"
+                      >
+                        Deal: {selectedTask.dealTitle}
+                      </Link>
+                    )}
+                  </div>
+                )}
+
+                <div className="flex justify-end gap-2 pt-2">
+                  {selectedTask.status === "pending" && (
+                    <button
+                      type="button"
+                      disabled={isPending}
+                      onClick={() => {
+                        handleComplete(selectedTask.id);
+                        setSelectedTask(null);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg bg-success px-3.5 py-2 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-60"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Mark Done
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedTask(null);
+                      setSelectedFallbackAlert(null);
+                    }}
+                    className="rounded-lg border border-border bg-card px-4 py-2 text-xs font-semibold"
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-3 text-xs">
+                {selectedFallbackAlert?.body && (
+                  <p className="rounded-lg bg-secondary/60 p-3 text-muted-foreground">
+                    {selectedFallbackAlert.body}
+                  </p>
+                )}
+                <p className="text-[11px] text-muted-foreground">
+                  Created{" "}
+                  {selectedFallbackAlert
+                    ? formatIST(selectedFallbackAlert.createdAt, {
+                        includeTime: true,
+                      })
+                    : ""}{" "}
+                  IST
+                </p>
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedFallbackAlert(null)}
+                    className="rounded-lg border border-border bg-card px-4 py-2 text-xs font-semibold"
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* NEW TASK MODAL */}
       {showNewModal && (
