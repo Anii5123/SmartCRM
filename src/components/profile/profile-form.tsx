@@ -39,6 +39,8 @@ export function ProfileForm({
     initialState
   );
 
+  const [imgFailed, setImgFailed] = React.useState(false);
+
   const initials = initialFullName
     .split(" ")
     .map((part) => part[0])
@@ -51,9 +53,19 @@ export function ProfileForm({
       {/* Top Identity Summary Banner */}
       <section className="flex flex-col justify-between gap-4 rounded-card border border-border bg-card p-5 shadow-sm sm:flex-row sm:items-center">
         <div className="flex items-center gap-4">
-          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-primary-soft text-lg font-bold text-primary">
-            {initials || "U"}
-          </div>
+          {initialAvatarUrl && !imgFailed ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={initialAvatarUrl}
+              alt={initialFullName}
+              onError={() => setImgFailed(true)}
+              className="h-14 w-14 shrink-0 rounded-full border border-border object-cover"
+            />
+          ) : (
+            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-primary-soft text-lg font-bold text-primary">
+              {initials || "U"}
+            </div>
+          )}
           <div className="min-w-0">
             <h2 className="truncate text-lg font-bold text-foreground">
               {initialFullName}

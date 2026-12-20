@@ -76,17 +76,22 @@ export function LeadsWorkspace({
   assignees,
   canAssign,
   openNewModalInitially,
+  initialSearch = "",
   enquiryFormPath,
 }: {
   leads: LeadRow[];
   assignees: AssigneeOption[];
   canAssign: boolean;
   openNewModalInitially?: boolean;
+  initialSearch?: string;
   enquiryFormPath: string;
 }) {
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(initialSearch);
   const [activeFilter, setActiveFilter] = useState<FilterChip>("all");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  React.useEffect(() => {
+    setSearch(initialSearch);
+  }, [initialSearch]);
   const [bulkAssignee, setBulkAssignee] = useState(assignees[0]?.userId ?? "");
   const [previewLead, setPreviewLead] = useState<LeadRow | null>(null);
   const [showAddModal, setShowAddModal] = useState(

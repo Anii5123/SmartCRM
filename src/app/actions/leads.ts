@@ -1,5 +1,6 @@
 "use server";
 
+import crypto from "crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -188,6 +189,29 @@ export async function createLeadAction(
   return { success: `Lead "${parsed.data.name}" created.` };
 }
 
+const updateLeadSchema = z.object({
+  leadId: z.string().uuid("Invalid lead ID."),
+  stage: z
+    .enum([
+      "new",
+      "contacted",
+      "qualified",
+      "proposal_negotiation",
+      "won",
+      "lost",
+    ])
+    .optional(),
+  sideOutcome: z
+    .enum(["not_interested", "unreachable", "nurture_later"])
+    .nullable()
+    .optional(),
+  priority: z.enum(["high", "medium", "low"]).optional(),
+  assignedTo: z.string().uuid().nullable().optional(),
+  preferredLocation: z.string().trim().max(150).nullable().optional(),
+  requirement: z.string().trim().max(255).nullable().optional(),
+  budgetInr: z.coerce.number().nonnegative().nullable().optional(),
+});
+
 export async function updateLeadAction(input: {
   leadId: string;
   stage?: LeadStage;
@@ -199,25 +223,69 @@ export async function updateLeadAction(input: {
   budgetInr?: number | null;
 }): Promise<LeadActionState> {
   const ctx = await requireOrgContext();
+  if (ctx.membership.role === "support") {
+    return { error: "Support users cannot modify sales leads." };
+  }
+
+  const parsed = updateLeadSchema.safeParse(input);
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Invalid lead update." };
+  }
+  const clean = parsed.data;
   const supabase = await createClient();
 
   const patch: Record<string, unknown> = {};
-  if (input.stage !== undefined) patch.stage = input.stage;
-  if (input.sideOutcome !== undefined) patch.side_outcome = input.sideOutcome;
-  if (input.priority !== undefined) patch.priority = input.priority;
-  if (input.preferredLocation !== undefined)
-    patch.preferred_location = input.preferredLocation;
-  if (input.requirement !== undefined) patch.requirement = input.requirement;
-  if (input.budgetInr !== undefined) patch.budget_inr = input.budgetInr;
+  if (clean.stage !== undefined) patch.stage = clean.stage;
+  if (clean.sideOutcome !== undefined) patch.side_outcome = clean.sideOutcome;
+  if (clean.priority !== undefined) patch.priority = clean.priority;
+  if (clean.preferredLocation !== undefined)
+    patch.preferred_location = clean.preferredLocation;
+  if (clean.requirement !== undefined) patch.requirement = clean.requirement;
+  if (clean.budgetInr !== undefined) patch.budget_inr = clean.budgetInr;
 
-  if (input.assignedTo !== undefined && canAssignLeads(ctx.membership.role)) {
-    patch.assigned_to = input.assignedTo;
+  if (clean.assignedTo !== undefined && canAssignLeads(ctx.membership.role)) {
+    patch.assigned_to = clean.assignedTo;
+  }
+
+  if (Object.keys(patch).length === 0) {
+    return { error: "No valid fields to update." };
+  }
+
+  // Recompute deterministic lead score when scoring attributes change
+  if (
+    clean.budgetInr !== undefined ||
+    clean.priority !== undefined ||
+    clean.preferredLocation !== undefined
+  ) {
+    const { data: current } = await supabase
+      .from("leads")
+      .select("budget_inr, priority, preferred_location, last_contacted_at")
+      .eq("id", clean.leadId)
+      .eq("organization_id", ctx.organization.id)
+      .single();
+
+    if (current) {
+      const nextScore = deriveInitialLeadScore({
+        budgetInr:
+          clean.budgetInr !== undefined
+            ? clean.budgetInr
+            : (current.budget_inr as number | null),
+        priority: (clean.priority ?? current.priority) as LeadPriority,
+        preferredLocation:
+          clean.preferredLocation !== undefined
+            ? clean.preferredLocation
+            : (current.preferred_location as string | null),
+        responded: Boolean(current.last_contacted_at),
+      });
+      patch.score = nextScore.score;
+      patch.score_breakdown = nextScore.breakdown;
+    }
   }
 
   const { error } = await supabase
     .from("leads")
     .update(patch)
-    .eq("id", input.leadId)
+    .eq("id", clean.leadId)
     .eq("organization_id", ctx.organization.id);
 
   if (error) {
@@ -226,14 +294,26 @@ export async function updateLeadAction(input: {
 
   await supabase.from("activities").insert({
     organization_id: ctx.organization.id,
-    lead_id: input.leadId,
+    lead_id: clean.leadId,
     user_id: ctx.user.id,
     activity_type: "system",
     summary: `Lead updated (${Object.keys(patch).join(", ")})`,
   });
 
-  revalidatePath(`/leads/${input.leadId}`);
+  if (clean.stage !== undefined || clean.assignedTo !== undefined) {
+    await logAuditEvent({
+      organizationId: ctx.organization.id,
+      actorId: ctx.user.id,
+      action: "lead.updated",
+      entityType: "lead",
+      entityId: clean.leadId,
+      newData: patch,
+    });
+  }
+
+  revalidatePath(`/leads/${clean.leadId}`);
   revalidatePath("/leads");
+  revalidatePath("/dashboard");
   return { success: "Lead updated." };
 }
 
@@ -458,7 +538,7 @@ export async function convertLeadToCustomerAction(input: {
     return { contactId: lead.converted_contact_id as string };
   }
 
-  const customerCode = `CUS-${Math.floor(1000 + Math.random() * 9000)}`;
+  const customerCode = `CUS-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
 
   const { data: contact, error: contactErr } = await supabase
     .from("contacts")
@@ -481,7 +561,7 @@ export async function convertLeadToCustomerAction(input: {
   }
 
   // Link lead -> contact and preserve history
-  await supabase
+  const { error: linkErr } = await supabase
     .from("leads")
     .update({
       converted_contact_id: contact.id,
@@ -490,18 +570,23 @@ export async function convertLeadToCustomerAction(input: {
     .eq("id", lead.id)
     .eq("organization_id", ctx.organization.id);
 
-  // Copy existing lead activities & notes reference onto the new contact
-  await supabase
-    .from("activities")
-    .update({ contact_id: contact.id })
-    .eq("lead_id", lead.id)
-    .eq("organization_id", ctx.organization.id);
+  if (linkErr) {
+    return { error: linkErr.message };
+  }
 
-  await supabase
-    .from("notes")
-    .update({ contact_id: contact.id })
-    .eq("lead_id", lead.id)
-    .eq("organization_id", ctx.organization.id);
+  // Copy existing lead activities & notes reference onto the new contact
+  await Promise.all([
+    supabase
+      .from("activities")
+      .update({ contact_id: contact.id })
+      .eq("lead_id", lead.id)
+      .eq("organization_id", ctx.organization.id),
+    supabase
+      .from("notes")
+      .update({ contact_id: contact.id })
+      .eq("lead_id", lead.id)
+      .eq("organization_id", ctx.organization.id),
+  ]);
 
   if (input.createInitialDeal) {
     const { data: pipeline } = await supabase

@@ -26,7 +26,9 @@ export async function POST(
 ) {
   const { orgSlug } = await context.params;
   const ip =
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    request.headers.get("x-real-ip")?.trim() ||
+    "unknown";
   const rl = checkRateLimit(`enquiry:${orgSlug}:${ip}`, 15, 60_000);
   if (!rl.allowed) {
     return NextResponse.json(

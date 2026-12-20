@@ -50,21 +50,74 @@ export async function runAutomationSweep(options?: {
     leadsQuery = leadsQuery.eq("organization_id", options.organizationId);
   }
 
-  const { data: uncontactedLeads } = await leadsQuery;
+  const { data: uncontactedLeads } = await leadsQuery.limit(500);
 
-  // Cache user emails & org managers
+  // 2. Fetch due pending tasks up front so we can batch-load all recipient emails
+  const { endUtc } = getIstDayBounds(now);
+  let tasksQuery = admin
+    .from("tasks")
+    .select(
+      "id, organization_id, assignee_id, task_type, title, due_at, status, reminded_at, lead_id, contact_id"
+    )
+    .eq("status", "pending")
+    .is("reminded_at", null)
+    .lte("due_at", endUtc.toISOString());
+
+  if (options?.organizationId) {
+    tasksQuery = tasksQuery.eq("organization_id", options.organizationId);
+  }
+
+  const { data: dueTasks } = await tasksQuery.limit(500);
+
+  // Batch-load manager memberships for affected orgs and emails for all involved users
+  const orgIds = Array.from(
+    new Set((uncontactedLeads ?? []).map((r) => r.organization_id as string))
+  );
+  const orgManagersMap = new Map<string, string[]>();
+  if (orgIds.length > 0) {
+    const { data: mgrRows } = await admin
+      .from("memberships")
+      .select("organization_id, user_id")
+      .in("organization_id", orgIds)
+      .eq("status", "active")
+      .in("role", ["owner", "sales_manager"]);
+
+    for (const m of mgrRows ?? []) {
+      const oId = m.organization_id as string;
+      const list = orgManagersMap.get(oId) ?? [];
+      list.push(m.user_id as string);
+      orgManagersMap.set(oId, list);
+    }
+  }
+
   const userEmailCache = new Map<string, string>();
-  const getUserEmail = async (userId: string): Promise<string | null> => {
-    if (userEmailCache.has(userId)) return userEmailCache.get(userId)!;
-    const { data } = await admin
-      .from("users")
-      .select("email")
-      .eq("id", userId)
-      .maybeSingle();
-    const email = (data?.email as string | undefined) ?? null;
-    if (email) userEmailCache.set(userId, email);
-    return email;
-  };
+  if (sendEmails) {
+    const userIds = new Set<string>();
+    for (const r of uncontactedLeads ?? []) {
+      if (r.assigned_to) userIds.add(r.assigned_to as string);
+    }
+    for (const mgrIds of orgManagersMap.values()) {
+      for (const id of mgrIds) userIds.add(id);
+    }
+    for (const t of dueTasks ?? []) {
+      if (t.assignee_id) userIds.add(t.assignee_id as string);
+    }
+
+    if (userIds.size > 0) {
+      const { data: users } = await admin
+        .from("users")
+        .select("id, email")
+        .in("id", Array.from(userIds));
+      for (const u of users ?? []) {
+        if (u.email) {
+          userEmailCache.set(u.id as string, u.email as string);
+        }
+      }
+    }
+  }
+
+  const getUserEmail = async (userId: string): Promise<string | null> =>
+    userEmailCache.get(userId) ?? null;
 
   for (const row of uncontactedLeads ?? []) {
     const lead = {
@@ -125,16 +178,10 @@ export async function runAutomationSweep(options?: {
         .select("id");
 
       if (claimed && claimed.length > 0) {
-        const { data: managers } = await admin
-          .from("memberships")
-          .select("user_id")
-          .eq("organization_id", lead.organizationId)
-          .eq("status", "active")
-          .in("role", ["owner", "sales_manager"]);
+        const mgrIds = orgManagersMap.get(lead.organizationId) ?? [];
 
-        for (const mgr of managers ?? []) {
+        for (const mgrId of mgrIds) {
           escalations48hSent++;
-          const mgrId = mgr.user_id as string;
           await admin.from("notifications").insert({
             organization_id: lead.organizationId,
             user_id: mgrId,
@@ -162,23 +209,7 @@ export async function runAutomationSweep(options?: {
     }
   }
 
-  // 2. Rule 4: Pending tasks due today (IST) or overdue
-  const { endUtc } = getIstDayBounds(now);
-  let tasksQuery = admin
-    .from("tasks")
-    .select(
-      "id, organization_id, assignee_id, task_type, title, due_at, status, reminded_at, lead_id, contact_id"
-    )
-    .eq("status", "pending")
-    .is("reminded_at", null)
-    .lte("due_at", endUtc.toISOString());
-
-  if (options?.organizationId) {
-    tasksQuery = tasksQuery.eq("organization_id", options.organizationId);
-  }
-
-  const { data: dueTasks } = await tasksQuery;
-
+  // 3. Rule 4: Pending tasks due today (IST) or overdue
   for (const row of dueTasks ?? []) {
     const task = {
       id: row.id as string,

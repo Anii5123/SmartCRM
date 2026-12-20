@@ -443,7 +443,10 @@ export function TasksWorkspaceClient({
         </div>
 
         {/* Notifications & Automation Alerts Sidebar */}
-        <aside className="rounded-card border border-border bg-card p-5 shadow-sm lg:col-span-4">
+        <aside
+          id="notifications"
+          className="rounded-card border border-border bg-card p-5 shadow-sm lg:col-span-4"
+        >
           <div className="mb-3 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Bell className="h-4 w-4 text-primary" />

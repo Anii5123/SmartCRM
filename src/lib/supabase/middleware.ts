@@ -17,15 +17,34 @@ const PROTECTED_PREFIXES = [
 ];
 const AUTH_PAGES = ["/login", "/signup", "/forgot-password"];
 
+function clearSupabaseAuthCookies(request: NextRequest, response: NextResponse) {
+  for (const cookie of request.cookies.getAll()) {
+    if (cookie.name.startsWith("sb-")) {
+      response.cookies.delete(cookie.name);
+    }
+  }
+}
+
 export async function updateSession(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
+  const isHome = pathname === "/";
   const isProtected = PROTECTED_PREFIXES.some((prefix) =>
     pathname.startsWith(prefix)
   );
   const isAuthPage = AUTH_PAGES.some((prefix) => pathname.startsWith(prefix));
 
+  // If redirected back due to expired/invalid remote session, clear stale cookies and render /login
+  if (
+    pathname.startsWith("/login") &&
+    request.nextUrl.searchParams.get("expired") === "1"
+  ) {
+    const response = NextResponse.next({ request });
+    clearSupabaseAuthCookies(request, response);
+    return response;
+  }
+
   // Skip middleware auth work for public routes and API endpoints
-  if (!isProtected && !isAuthPage) {
+  if (!isProtected && !isAuthPage && !isHome) {
     return NextResponse.next({ request });
   }
 
@@ -41,7 +60,7 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  if (!hasAuthCookie && isAuthPage) {
+  if (!hasAuthCookie && (isAuthPage || isHome)) {
     return NextResponse.next({ request });
   }
 
@@ -84,10 +103,18 @@ export async function updateSession(request: NextRequest) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/login";
     loginUrl.searchParams.set("next", pathname);
-    return NextResponse.redirect(loginUrl);
+    const redirectResp = NextResponse.redirect(loginUrl);
+    if (hasAuthCookie) {
+      clearSupabaseAuthCookies(request, redirectResp);
+    }
+    return redirectResp;
   }
 
-  if (session && isAuthPage) {
+  if (!session && hasAuthCookie) {
+    clearSupabaseAuthCookies(request, response);
+  }
+
+  if (session && (isAuthPage || isHome)) {
     const dashUrl = request.nextUrl.clone();
     dashUrl.pathname = "/dashboard";
     return NextResponse.redirect(dashUrl);

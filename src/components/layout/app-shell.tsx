@@ -1,10 +1,11 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   BarChart3,
+  Bell,
   Building2,
   CheckSquare,
   Kanban,
@@ -29,27 +30,78 @@ interface NavItem {
   href: string;
   icon: React.ComponentType<{ className?: string }>;
   badge?: string;
-  ownerOnly?: boolean;
+  requiresRevenueAccess?: boolean;
 }
 
 const NAV_ITEMS: NavItem[] = [
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { label: "Leads", href: "/leads", icon: Users },
   { label: "Contacts", href: "/contacts", icon: UserCheck },
-  { label: "Deals", href: "/deals", icon: Kanban },
+  { label: "Deals", href: "/deals", icon: Kanban, requiresRevenueAccess: true },
   { label: "Tasks", href: "/tasks", icon: CheckSquare },
-  { label: "Reports", href: "/reports", icon: BarChart3 },
+  {
+    label: "Reports",
+    href: "/reports",
+    icon: BarChart3,
+    requiresRevenueAccess: true,
+  },
   { label: "Team", href: "/team", icon: Building2 },
   { label: "Settings", href: "/settings", icon: Settings },
 ];
 
-const MOBILE_NAV = [
+const MOBILE_NAV: NavItem[] = [
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { label: "Leads", href: "/leads", icon: Users },
-  { label: "Deals", href: "/deals", icon: Kanban },
+  { label: "Deals", href: "/deals", icon: Kanban, requiresRevenueAccess: true },
   { label: "Tasks", href: "/tasks", icon: CheckSquare },
   { label: "Contacts", href: "/contacts", icon: UserCheck },
 ];
+
+function UserAvatar({
+  avatarUrl,
+  initials,
+  fullName,
+  size = "sm",
+  isActive = false,
+}: {
+  avatarUrl: string | null;
+  initials: string;
+  fullName: string;
+  size?: "sm" | "md";
+  isActive?: boolean;
+}) {
+  const [imgFailed, setImgFailed] = useState(false);
+  const sizeClass = size === "md" ? "h-10 w-10 text-sm" : "h-9 w-9 text-xs";
+
+  if (avatarUrl && !imgFailed) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={avatarUrl}
+        alt={fullName}
+        onError={() => setImgFailed(true)}
+        className={cn(
+          sizeClass,
+          "rounded-full border border-border object-cover",
+          isActive && "ring-2 ring-primary/40"
+        )}
+      />
+    );
+  }
+
+  return (
+    <span
+      className={cn(
+        sizeClass,
+        "flex items-center justify-center rounded-full bg-primary-soft font-bold text-primary transition",
+        size === "sm" && "hover:bg-primary hover:text-white",
+        isActive && "bg-primary text-white ring-2 ring-primary/30"
+      )}
+    >
+      {initials || "U"}
+    </span>
+  );
+}
 
 export function AppShell({
   auth,
@@ -59,12 +111,31 @@ export function AppShell({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const [globalQuery, setGlobalQuery] = useState("");
   const initials = auth.user.fullName
     .split(" ")
     .map((p) => p[0])
     .join("")
     .toUpperCase()
     .slice(0, 2);
+
+  const hasRevenueAccess = auth.permissions.revenueReports !== "none";
+  const visibleNavItems = NAV_ITEMS.filter(
+    (item) => !item.requiresRevenueAccess || hasRevenueAccess
+  );
+  const visibleMobileNav = MOBILE_NAV.filter(
+    (item) => !item.requiresRevenueAccess || hasRevenueAccess
+  );
+  const canCreateLead = auth.membership.role !== "support";
+
+  const handleGlobalSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = globalQuery.trim();
+    router.push(
+      trimmed ? `/leads?q=${encodeURIComponent(trimmed)}` : "/leads"
+    );
+  };
 
   return (
     <div className="min-h-screen bg-background text-foreground lg:h-screen lg:overflow-hidden">
@@ -111,7 +182,7 @@ export function AppShell({
           )}
 
           <nav className="flex-1 space-y-1 p-3">
-            {NAV_ITEMS.map((item) => {
+            {visibleNavItems.map((item) => {
               const Icon = item.icon;
               const isActive =
                 item.href !== "#" && pathname.startsWith(item.href);
@@ -157,25 +228,32 @@ export function AppShell({
               </div>
             </div>
 
-            <div className="hidden max-w-md flex-1 items-center gap-2 rounded-lg border border-border bg-background px-3 py-1.5 sm:flex">
+            <form
+              onSubmit={handleGlobalSearch}
+              className="hidden max-w-md flex-1 items-center gap-2 rounded-lg border border-border bg-background px-3 py-1.5 focus-within:border-primary sm:flex"
+            >
               <Search className="h-4 w-4 text-muted-foreground" />
               <input
                 type="search"
-                readOnly
-                placeholder="Search leads, contacts, or deals... (Phase 2)"
+                value={globalQuery}
+                onChange={(e) => setGlobalQuery(e.target.value)}
+                aria-label="Search leads"
+                placeholder="Search leads by name, phone, or location..."
                 className="w-full bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
               />
-            </div>
+            </form>
 
             <div className="flex items-center gap-2">
-              <Link
-                href="/leads?new=1"
-                prefetch={false}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-primary-hover"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Lead
-              </Link>
+              {canCreateLead && (
+                <Link
+                  href="/leads?new=1"
+                  prefetch={false}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-primary-hover"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Lead
+                </Link>
+              )}
               <Link
                 href="/tasks?new=1"
                 prefetch={false}
@@ -184,18 +262,32 @@ export function AppShell({
                 <Plus className="h-3.5 w-3.5" />
                 Task
               </Link>
+              <Link
+                href="/tasks#notifications"
+                prefetch={false}
+                aria-label={`Notifications (${auth.unreadNotifications} unread)`}
+                className="relative flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground transition hover:bg-secondary hover:text-foreground"
+              >
+                <Bell className="h-4 w-4" />
+                {auth.unreadNotifications > 0 && (
+                  <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold text-white">
+                    {auth.unreadNotifications > 9 ? "9+" : auth.unreadNotifications}
+                  </span>
+                )}
+              </Link>
               <div className="group relative ml-1">
                 <Link
                   href="/profile"
                   prefetch={false}
                   aria-label="Open profile settings"
-                  className={cn(
-                    "flex h-9 w-9 items-center justify-center rounded-full bg-primary-soft text-xs font-bold text-primary ring-offset-background transition hover:bg-primary hover:text-white focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2",
-                    pathname.startsWith("/profile") &&
-                      "bg-primary text-white ring-2 ring-primary/30"
-                  )}
+                  className="block rounded-full ring-offset-background focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
                 >
-                  {initials || "U"}
+                  <UserAvatar
+                    avatarUrl={auth.user.avatarUrl}
+                    initials={initials}
+                    fullName={auth.user.fullName}
+                    isActive={pathname.startsWith("/profile")}
+                  />
                 </Link>
 
                 {/* Hover & Focus Profile Info Card */}
@@ -206,8 +298,13 @@ export function AppShell({
                 >
                   <div className="rounded-xl border border-border bg-card p-3.5 shadow-lg">
                     <div className="flex items-center gap-3 border-b border-border pb-3">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary-soft text-sm font-bold text-primary">
-                        {initials || "U"}
+                      <div className="shrink-0">
+                        <UserAvatar
+                          avatarUrl={auth.user.avatarUrl}
+                          initials={initials}
+                          fullName={auth.user.fullName}
+                          size="md"
+                        />
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-sm font-semibold text-foreground">
@@ -276,7 +373,7 @@ export function AppShell({
 
       {/* Mobile Bottom Navigation */}
       <nav className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-border bg-card py-2 lg:hidden">
-        {MOBILE_NAV.map((item) => {
+        {visibleMobileNav.map((item) => {
           const Icon = item.icon;
           const isActive =
             item.href !== "#" && pathname.startsWith(item.href);

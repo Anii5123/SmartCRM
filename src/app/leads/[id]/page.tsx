@@ -5,7 +5,7 @@ import {
   type LeadDetailData,
   type TimelineItem,
 } from "@/components/leads/lead-detail-client";
-import type { AssigneeOption } from "@/components/leads/leads-workspace";
+import { getOrgMemberDirectory } from "@/lib/auth/members";
 import { canAssignLeads, canManageTeam } from "@/lib/auth/rbac";
 import { requireOrgContext } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
@@ -31,31 +31,16 @@ export default async function LeadDetailPage({
     notFound();
   }
 
-  const [{ data: rawActivities }, { data: rawMembers }] = await Promise.all([
-    supabase
-      .from("activities")
-      .select("id, activity_type, summary, created_at, users(full_name)")
-      .eq("lead_id", id)
-      .eq("organization_id", auth.organization.id)
-      .order("created_at", { ascending: false }),
-    supabase
-      .from("memberships")
-      .select("user_id, role, users(full_name)")
-      .eq("organization_id", auth.organization.id)
-      .eq("status", "active"),
-  ]);
-
-  const assignees: AssigneeOption[] = (rawMembers ?? [])
-    .filter((m) => m.role !== "support")
-    .map((m) => {
-      const u = Array.isArray(m.users) ? m.users[0] : m.users;
-      return {
-        userId: m.user_id as string,
-        fullName:
-          (u as { full_name?: string } | null)?.full_name ?? "Team Member",
-        role: m.role as string,
-      };
-    });
+  const [{ data: rawActivities }, { salesAssignees: assignees }] =
+    await Promise.all([
+      supabase
+        .from("activities")
+        .select("id, activity_type, summary, created_at, users(full_name)")
+        .eq("lead_id", id)
+        .eq("organization_id", auth.organization.id)
+        .order("created_at", { ascending: false }),
+      getOrgMemberDirectory(auth.organization.id),
+    ]);
 
   const activities: TimelineItem[] = (rawActivities ?? []).map((a) => {
     const u = Array.isArray(a.users) ? a.users[0] : a.users;

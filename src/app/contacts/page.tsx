@@ -16,7 +16,8 @@ export default async function ContactsPage() {
       "id, customer_code, name, phone, email, location, status, total_purchases_inr, created_at"
     )
     .eq("organization_id", auth.organization.id)
-    .order("created_at", { ascending: false });
+    .order("created_at", { ascending: false })
+    .limit(1000);
 
   const list = contacts ?? [];
 

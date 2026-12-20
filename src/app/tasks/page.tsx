@@ -1,11 +1,11 @@
 import { AppShell } from "@/components/layout/app-shell";
-import type { AssigneeOption } from "@/components/leads/leads-workspace";
 import {
   TasksWorkspaceClient,
   type LinkableEntityOption,
   type NotificationItem,
   type TaskRowItem,
 } from "@/components/tasks/tasks-workspace-client";
+import { getOrgMemberDirectory } from "@/lib/auth/members";
 import { canAssignLeads } from "@/lib/auth/rbac";
 import { requireOrgContext } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
@@ -23,7 +23,7 @@ export default async function TasksPage({
   const [
     { data: rawTasks },
     { data: rawNotifications },
-    { data: rawMembers },
+    { userNameMap, allAssignees: assignees },
     { data: rawLeads },
     { data: rawContacts },
     { data: rawDeals },
@@ -34,7 +34,8 @@ export default async function TasksPage({
         "id, title, task_type, description, due_at, status, assignee_id, lead_id, contact_id, deal_id, leads(name), contacts(name), deals(title)"
       )
       .eq("organization_id", auth.organization.id)
-      .order("due_at", { ascending: true }),
+      .order("due_at", { ascending: true })
+      .limit(500),
     supabase
       .from("notifications")
       .select("id, type, title, body, link, is_read, created_at")
@@ -42,11 +43,7 @@ export default async function TasksPage({
       .eq("user_id", auth.user.id)
       .order("created_at", { ascending: false })
       .limit(15),
-    supabase
-      .from("memberships")
-      .select("user_id, role, users(full_name)")
-      .eq("organization_id", auth.organization.id)
-      .eq("status", "active"),
+    getOrgMemberDirectory(auth.organization.id),
     supabase
       .from("leads")
       .select("id, name")
@@ -66,20 +63,6 @@ export default async function TasksPage({
       .order("created_at", { ascending: false })
       .limit(50),
   ]);
-
-  const userNameMap = new Map<string, string>();
-  const assignees: AssigneeOption[] = [];
-  for (const m of rawMembers ?? []) {
-    const u = Array.isArray(m.users) ? m.users[0] : m.users;
-    const fullName =
-      (u as { full_name?: string } | null)?.full_name ?? "Team Member";
-    userNameMap.set(m.user_id as string, fullName);
-    assignees.push({
-      userId: m.user_id as string,
-      fullName,
-      role: m.role as string,
-    });
-  }
 
   const tasks: TaskRowItem[] = (rawTasks ?? []).map((t) => {
     const leadObj = Array.isArray(t.leads) ? t.leads[0] : t.leads;

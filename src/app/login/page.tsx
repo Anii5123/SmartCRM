@@ -11,6 +11,7 @@ function LoginForm() {
   const searchParams = useSearchParams();
   const next = searchParams.get("next") ?? "";
   const callbackError = searchParams.get("error");
+  const expired = searchParams.get("expired") === "1";
   const registered = searchParams.get("registered") === "1";
   const needsConfirm = searchParams.get("confirm") === "1";
   const [state, formAction, pending] = useActionState(
@@ -40,6 +41,12 @@ function LoginForm() {
             {needsConfirm
               ? "Account created! Check your email to confirm your address, then sign in below."
               : "Account created successfully! Please sign in to continue."}
+          </div>
+        )}
+
+        {expired && !state.error && (
+          <div className="mb-4 rounded-lg border border-warning/30 bg-warning-soft px-3.5 py-2.5 text-xs font-medium text-warning">
+            Your session expired or was signed out. Please sign in again.
           </div>
         )}
 

@@ -1,6 +1,6 @@
 import { AppShell } from "@/components/layout/app-shell";
-import type { AssigneeOption } from "@/components/leads/leads-workspace";
 import { ReportsClient } from "@/components/reports/reports-client";
+import { getOrgMemberDirectory } from "@/lib/auth/members";
 import { canViewRevenueReports } from "@/lib/auth/rbac";
 import { requireOrgContext } from "@/lib/auth/session";
 import type { StageInfo } from "@/lib/deals/metrics";
@@ -8,7 +8,6 @@ import type {
   AnalyticsDealInput,
   AnalyticsLeadInput,
   AnalyticsTaskInput,
-  AnalyticsUserMap,
 } from "@/lib/reports/analytics";
 import { createClient } from "@/lib/supabase/server";
 
@@ -38,52 +37,35 @@ export default async function ReportsPage() {
     { data: rawDeals },
     { data: rawTasks },
     { data: rawStages },
-    { data: rawMembers },
+    { userNamesRecord: userNames, salesAssignees: assignees },
   ] = await Promise.all([
     supabase
       .from("leads")
       .select(
         "id, source, stage, assigned_to, created_at, converted_contact_id"
       )
-      .eq("organization_id", auth.organization.id),
+      .eq("organization_id", auth.organization.id)
+      .limit(1000),
     supabase
       .from("deals")
       .select(
         "id, stage_id, expected_value_inr, realized_value_inr, probability, assigned_to, loss_reason, expected_close_date, closed_at, created_at"
       )
-      .eq("organization_id", auth.organization.id),
+      .eq("organization_id", auth.organization.id)
+      .limit(1000),
     supabase
       .from("tasks")
       .select("id, status")
-      .eq("organization_id", auth.organization.id),
+      .eq("organization_id", auth.organization.id)
+      .limit(1000),
     supabase
       .from("pipeline_stages")
       .select(
         "id, name, slug, sort_order, default_probability, is_won, is_lost"
       )
       .eq("organization_id", auth.organization.id),
-    supabase
-      .from("memberships")
-      .select("user_id, role, users(full_name)")
-      .eq("organization_id", auth.organization.id)
-      .eq("status", "active"),
+    getOrgMemberDirectory(auth.organization.id),
   ]);
-
-  const userNames: AnalyticsUserMap = {};
-  const assignees: AssigneeOption[] = [];
-  for (const m of rawMembers ?? []) {
-    const u = Array.isArray(m.users) ? m.users[0] : m.users;
-    const fullName =
-      (u as { full_name?: string } | null)?.full_name ?? "Team Member";
-    userNames[m.user_id as string] = fullName;
-    if (m.role !== "support") {
-      assignees.push({
-        userId: m.user_id as string,
-        fullName,
-        role: m.role as string,
-      });
-    }
-  }
 
   const leads: AnalyticsLeadInput[] = (rawLeads ?? []).map((l) => ({
     id: l.id as string,

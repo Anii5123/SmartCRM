@@ -5,7 +5,7 @@ import {
   type DealCardItem,
   type ProductItem,
 } from "@/components/deals/deals-pipeline-client";
-import type { AssigneeOption } from "@/components/leads/leads-workspace";
+import { getOrgMemberDirectory } from "@/lib/auth/members";
 import { canManageTeam } from "@/lib/auth/rbac";
 import { requireOrgContext } from "@/lib/auth/session";
 import type { StageInfo } from "@/lib/deals/metrics";
@@ -37,7 +37,7 @@ export default async function DealsPage() {
     { data: rawDeals },
     { data: rawProducts },
     { data: rawContacts },
-    { data: rawMembers },
+    { userNameMap, salesAssignees: assignees },
   ] = await Promise.all([
     supabase
       .from("pipeline_stages")
@@ -52,39 +52,22 @@ export default async function DealsPage() {
         "id, title, contact_id, product_id, stage_id, expected_value_inr, realized_value_inr, probability, assigned_to, expected_close_date, loss_reason, contacts(name), products(project_name, unit_type)"
       )
       .eq("organization_id", auth.organization.id)
-      .order("created_at", { ascending: false }),
+      .order("created_at", { ascending: false })
+      .limit(1000),
     supabase
       .from("products")
       .select("id, project_name, unit_type, location, price_inr, status")
       .eq("organization_id", auth.organization.id)
-      .order("created_at", { ascending: false }),
+      .order("created_at", { ascending: false })
+      .limit(500),
     supabase
       .from("contacts")
       .select("id, name, customer_code")
       .eq("organization_id", auth.organization.id)
-      .order("name", { ascending: true }),
-    supabase
-      .from("memberships")
-      .select("user_id, role, users(full_name)")
-      .eq("organization_id", auth.organization.id)
-      .eq("status", "active"),
+      .order("name", { ascending: true })
+      .limit(1000),
+    getOrgMemberDirectory(auth.organization.id),
   ]);
-
-  const userNameMap = new Map<string, string>();
-  const assignees: AssigneeOption[] = [];
-  for (const m of rawMembers ?? []) {
-    const u = Array.isArray(m.users) ? m.users[0] : m.users;
-    const fullName =
-      (u as { full_name?: string } | null)?.full_name ?? "Team Member";
-    userNameMap.set(m.user_id as string, fullName);
-    if (m.role !== "support") {
-      assignees.push({
-        userId: m.user_id as string,
-        fullName,
-        role: m.role as string,
-      });
-    }
-  }
 
   const stages: StageInfo[] = (rawStages ?? []).map((s) => ({
     id: s.id as string,

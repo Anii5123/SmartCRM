@@ -30,11 +30,13 @@ export interface AuthContext {
     id: string;
     email: string;
     fullName: string;
+    avatarUrl: string | null;
   };
   membership: ActiveMembership;
   memberships: ActiveMembership[];
   organization: OrganizationSummary;
   permissions: RolePermissions;
+  unreadNotifications: number;
 }
 
 /**
@@ -62,7 +64,7 @@ export async function requireUser() {
   } = await supabase.auth.getUser();
 
   if (error || !user) {
-    redirect("/login");
+    redirect("/login?expired=1");
   }
 
   return user;
@@ -110,9 +112,15 @@ export async function getUserMemberships(
  */
 export const requireOrgContext = cache(async (): Promise<AuthContext> => {
   const user = await requireUser();
-  const [memberships, cookieStore] = await Promise.all([
+  const supabase = await createClient();
+  const [memberships, cookieStore, { data: userProfile }] = await Promise.all([
     getUserMemberships(user.id),
     cookies(),
+    supabase
+      .from("users")
+      .select("full_name, avatar_url")
+      .eq("id", user.id)
+      .maybeSingle(),
   ]);
   const preferredOrgId = cookieStore.get(ACTIVE_ORG_COOKIE)?.value ?? null;
   const active = resolveActiveMembership(memberships, preferredOrgId);
@@ -121,7 +129,15 @@ export const requireOrgContext = cache(async (): Promise<AuthContext> => {
     redirect("/onboarding");
   }
 
+  const { count: unreadNotifications } = await supabase
+    .from("notifications")
+    .select("id", { count: "exact", head: true })
+    .eq("organization_id", active.organization_id)
+    .eq("user_id", user.id)
+    .eq("is_read", false);
+
   const fullName =
+    (userProfile?.full_name as string | undefined)?.trim() ||
     (user.user_metadata?.full_name as string | undefined)?.trim() ||
     user.email?.split("@")[0] ||
     "User";
@@ -131,10 +147,12 @@ export const requireOrgContext = cache(async (): Promise<AuthContext> => {
       id: user.id,
       email: user.email ?? "",
       fullName,
+      avatarUrl: (userProfile?.avatar_url as string | null) ?? null,
     },
     membership: active,
     memberships,
     organization: active.organization,
     permissions: getPermissionsForRole(active.role),
+    unreadNotifications: unreadNotifications ?? 0,
   };
 });

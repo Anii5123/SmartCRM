@@ -3,6 +3,18 @@ interface Bucket {
 }
 
 const store = new Map<string, Bucket>();
+const MAX_LOCAL_BUCKETS = 500;
+
+function pruneExpiredBuckets(cutoff: number) {
+  for (const [k, b] of store.entries()) {
+    const active = b.timestamps.filter((ts) => ts > cutoff);
+    if (active.length === 0) {
+      store.delete(k);
+    } else {
+      b.timestamps = active;
+    }
+  }
+}
 
 /**
  * Sliding-window in-memory rate limiter for public API routes.
@@ -14,6 +26,9 @@ export function checkRateLimit(
 ): { allowed: boolean; remaining: number; retryAfterSec: number } {
   const now = Date.now();
   const cutoff = now - windowMs;
+  if (store.size > MAX_LOCAL_BUCKETS) {
+    pruneExpiredBuckets(cutoff);
+  }
   const bucket = store.get(key) ?? { timestamps: [] };
   bucket.timestamps = bucket.timestamps.filter((ts) => ts > cutoff);
 
